@@ -222,6 +222,11 @@ body { font: 14px Inter, sans-serif; }
 .popover label { cursor: pointer; }
 .popover label:hover { background: var(--hover); }
 .popover input { accent-color: var(--accent); height: 15px; width: 15px; margin: 0; }
+.export-color:not([hidden]) { display: flex; align-items: center; padding-right: 6px; }
+.export-color input { width: 26px; height: 26px; padding: 0; border: 0; background: none; cursor: pointer; }
+.export-color input::-webkit-color-swatch { border: 1px solid var(--edge); border-radius: 5px; }
+.export-color button { padding: 5px 8px; color: var(--selected); }
+.export-color button:disabled { visibility: hidden; }
 .swatches { display: flex; justify-content: space-between; padding: 3px 10px 9px; }
 .swatches button { border: 1px solid #0002; width: 27px; height: 27px; color: #383344; border-radius: 7px; }
 .swatches button:hover { outline: 1px solid var(--selected); }
