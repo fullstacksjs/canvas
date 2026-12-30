@@ -22,6 +22,13 @@ import {
   Sun,
   Grid2X2,
   AlignCenterHorizontal,
+  AlignStartHorizontal,
+  AlignEndHorizontal,
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignHorizontalSpaceBetween,
+  AlignVerticalSpaceBetween,
   CircleHelp,
   Magnet,
   Undo2,
@@ -36,6 +43,7 @@ import {
   BookPlus,
   type IconNode,
 } from 'lucide'
+import { align, alignmentItems, type Alignment } from './alignment'
 import type { Editor } from './editor'
 import { edit, fitCamera, uniqueId, type Tool } from './model'
 import { measureText } from './render'
@@ -65,6 +73,17 @@ for (const [tool, , , key, alias] of [...tools, ...extras]) {
   if (alias) shortcuts.set(alias, tool)
 }
 
+const alignments: (Alignment & { label: string; icon: IconNode; key: string })[] = [
+  { label: 'Align left', icon: AlignStartVertical, key: 'A', axis: 'x', anchor: 0 },
+  { label: 'Align horizontal centers', icon: AlignCenterVertical, key: 'H', axis: 'x', anchor: 0.5 },
+  { label: 'Align right', icon: AlignEndVertical, key: 'D', axis: 'x', anchor: 1 },
+  { label: 'Align top', icon: AlignStartHorizontal, key: 'W', axis: 'y', anchor: 0 },
+  { label: 'Align vertical centers', icon: AlignCenterHorizontal, key: 'V', axis: 'y', anchor: 0.5 },
+  { label: 'Align bottom', icon: AlignEndHorizontal, key: 'S', axis: 'y', anchor: 1 },
+  { label: 'Distribute horizontal spacing', icon: AlignHorizontalSpaceBetween, key: 'H', axis: 'x', anchor: 'spacing' },
+  { label: 'Distribute vertical spacing', icon: AlignVerticalSpaceBetween, key: 'V', axis: 'y', anchor: 'spacing' },
+]
+
 export function help(host: HTMLElement) {
   const { modal, form } = dialog(host, 'Keyboard shortcuts')
   for (const [label, key] of [
@@ -79,6 +98,9 @@ export function help(host: HTMLElement) {
     ['Undo / Redo', 'Ctrl Z / Ctrl Shift Z'],
     ['Duplicate', 'Ctrl D'],
     ['Group / Ungroup', 'Ctrl G / Ctrl Shift G'],
+    ['Align left / center / right', 'Alt A / H / D'],
+    ['Align top / middle / bottom', 'Alt W / V / S'],
+    ['Distribute horizontally / vertically', 'Ctrl Alt H / V'],
     ['Find on canvas', 'Ctrl F'],
     ['Fit drawing', 'Shift 1'],
     ['Zen mode', 'Alt Z'],
@@ -86,7 +108,7 @@ export function help(host: HTMLElement) {
     ['Import / Save / Export', 'Ctrl O / S / Shift S'],
   ])
     form.append(div('shortcut', label, node('kbd', '', key)))
-  form.append(node('p', '', 'Use ⌘ in place of Ctrl on Mac.'))
+  form.append(node('p', '', 'On Mac, use Option for Alt and ⌘ for Ctrl. Distribution uses Control + Option.'))
   modal.showModal()
 }
 
@@ -176,6 +198,20 @@ function properties(editor: Editor, addToLibrary: () => void) {
       actions.prepend(
         button(grouped ? 'Ungroup' : 'Group', grouped ? Ungroup : Group, () => group(editor, grouped)),
       )
+
+      const items = alignmentItems(selected)
+      const alignment = div('choices')
+      const spacing = div('choices')
+      for (const action of alignments) {
+        const distribute = action.anchor === 'spacing'
+        if (items.length < (distribute ? 3 : 2)) continue
+        const control = button(action.label, action.icon, () => align(editor, items, action))
+        control.title += ` (${distribute ? 'Ctrl+' : ''}Alt+${action.key})`
+        const row = distribute ? spacing : alignment
+        row.append(control)
+      }
+      if (alignment.childElementCount) panel.append('Align', alignment)
+      if (spacing.childElementCount) panel.append('Distribute spacing', spacing)
     }
     panel.append('Actions', actions)
   }
@@ -363,8 +399,15 @@ export function toolbar(
       else if (mod && ['+', '=', '-', '0'].includes(key))
         editor.zoomTo(key === '0' ? 1 : editor.camera.zoom + (key === '-' ? -0.1 : 0.1))
       else if (e.shiftKey && e.code === 'Digit1') fit()
-      else if (editor.viewOnly || e.altKey) return
-      else if (mod && key === 'a')
+      else if (editor.viewOnly) return
+      else if (e.altKey) {
+        if (e.shiftKey || e.metaKey || editor.selection.size < 2) return
+        const action = alignments.find(
+          (entry) => e.code === 'Key' + entry.key && e.ctrlKey === (entry.anchor === 'spacing'),
+        )
+        if (!action) return
+        align(editor, alignmentItems(editor.selected), action)
+      } else if (mod && key === 'a')
         editor.select(editor.drawing.elements.filter((el) => !el.locked).map((el) => el.id))
       else if (mod && key === 'd') editor.insert()
       else if (mod && key === 'g') group(editor, e.shiftKey)
