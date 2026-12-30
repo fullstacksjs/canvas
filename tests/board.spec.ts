@@ -247,7 +247,8 @@ test('move, resize, rotate and erase are separate undo steps', async ({ page }) 
   await blank(page)
   await stroke(page, 'Rectangle')
   const rect = async () => (await saved(page)).elements[0]
-  await button(page, 'Set fill to #ffec99').click()
+  await button(page, 'Set color to Amber').click()
+  await button(page, 'Solid fill').click()
   await expect.poll(async () => (await rect()).backgroundColor).toBe('#ffec99')
   await drag(page, 450, 320, 530, 360)
   await expect.poll(rect).toMatchObject({ x: -180, y: -100 })
@@ -661,14 +662,14 @@ test('stroke style icons preserve gaps between dashes and dots', async ({ page }
   }
 })
 
-test('fill styles appear with a background and apply to new and selected shapes', async ({ page }) => {
+test('one color pairs stroke and background while fill style stays independent', async ({ page }) => {
   await open(page)
   await blank(page)
   await button(page, 'Rectangle').click()
   const hatch = button(page, 'Hachure fill')
-  await expect(hatch).toHaveCount(0)
-  await button(page, 'Set fill to #ffec99').click()
-  await expect(button(page, 'Solid fill')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.properties .swatches')).toHaveCount(1)
+  await button(page, 'Set color to Amber').click()
+  await expect(button(page, 'No fill')).toHaveAttribute('aria-pressed', 'true')
   await hatch.click()
   await drag(page, 380, 260, 550, 384)
   const pattern = page.locator('g[data-id] pattern path')
@@ -680,6 +681,12 @@ test('fill styles appear with a background and apply to new and selected shapes'
   await expect.poll(async () => (await saved(page)).elements[0].fillStyle).toBe('cross-hatch')
   await button(page, 'Solid fill').click()
   await expect(pattern).toHaveCount(0)
-  await button(page, 'Set fill to transparent').click()
-  await expect(hatch).toHaveCount(0)
+  await button(page, 'Set color to Blue').click()
+  const shape = async () => (await saved(page)).elements[0]
+  await expect.poll(shape).toMatchObject({
+    strokeColor: '#1966bd', backgroundColor: '#b7dcff', fillStyle: 'solid',
+  })
+  await button(page, 'No fill').click()
+  await expect.poll(shape).toMatchObject({ strokeColor: '#1966bd', backgroundColor: 'transparent' })
+  await expect(hatch).toBeVisible()
 })

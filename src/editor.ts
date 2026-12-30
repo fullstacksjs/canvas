@@ -204,9 +204,9 @@ export class Editor {
     )
   }
 
-  setStyle(change: Partial<Style>) {
-    Object.assign(this.style, change)
-    this.updateSelection((el) => edit(el, change))
+  setStyle(change: (style: Style) => Partial<Style>) {
+    Object.assign(this.style, change(this.style))
+    this.updateSelection((el) => edit(el, change(el)))
   }
 
   remove() {
