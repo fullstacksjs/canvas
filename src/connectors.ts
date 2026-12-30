@@ -26,11 +26,10 @@ function bindingAt(elements: Drawing['elements'], point: Point, tolerance: numbe
   return null
 }
 
-// New straight arrows attach at either end. Keep the opposite end anchored
-// when dragging a single handle.
+// Moving the bend keeps both bindings. Moving an endpoint only updates that end.
 export function attach(arrow: DrawingElement, elements: Drawing['elements'], zoom: number, handle = '') {
-  if (arrow.type !== 'arrow' || arrow.points?.length !== 2 || arrow.angle) return arrow
-  const [dx, dy] = arrow.points[1]
+  if (arrow.type !== 'arrow' || !arrow.points?.length || arrow.angle || handle === 'middle') return arrow
+  const [dx, dy] = arrow.points[arrow.points.length - 1]
   return {
     ...arrow,
     startBinding:
