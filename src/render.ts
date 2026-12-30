@@ -121,6 +121,26 @@ function arrowhead([x, y]: Point, [px, py]: Point, width: number) {
   return 'M' + wing(a - 0.46) + 'L' + [x, y] + 'L' + wing(a + 0.46)
 }
 
+let patternId = 0
+
+export function shapeFill(parent: SVGElement, color: string, style: string, spacing = 8) {
+  if (color === 'transparent' || (style !== 'hachure' && style !== 'cross-hatch')) return color
+
+  const id = 'fill-' + ++patternId
+  const pattern = svg('pattern', {
+    id,
+    patternUnits: 'userSpaceOnUse',
+    width: spacing,
+    height: spacing,
+    patternTransform: 'rotate(41)',
+  })
+  const mid = spacing / 2
+  const d = `M${mid} 0V${spacing}` + (style === 'cross-hatch' ? `M0 ${mid}H${spacing}` : '')
+  pattern.append(svg('path', { d, stroke: color, 'stroke-width': 1 }))
+  parent.append(pattern)
+  return `url(#${id})`
+}
+
 export function renderElement(el: DrawingElement, files: Drawing['files'], interactive = false) {
   const [cx, cy] = center(localBox(el))
   const node = svg('g', {
@@ -156,7 +176,9 @@ export function renderElement(el: DrawingElement, files: Drawing['files'], inter
     const path = svg('path', {
       d,
       fill:
-        el.type === 'freedraw' || el.type === 'arrow' || el.type === 'frame' ? 'none' : el.backgroundColor,
+        el.type === 'freedraw' || el.type === 'arrow' || el.type === 'frame'
+          ? 'none'
+          : shapeFill(node, el.backgroundColor, el.fillStyle),
     })
     if (el.strokeStyle === 'dashed' || el.type === 'frame') path.setAttribute('stroke-dasharray', '9 7')
     if (el.strokeStyle === 'dotted') path.setAttribute('stroke-dasharray', '1 6')

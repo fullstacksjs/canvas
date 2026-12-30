@@ -46,7 +46,7 @@ import {
 import { align, alignmentItems, type Alignment } from './alignment'
 import type { Editor } from './editor'
 import { edit, fitCamera, uniqueId, type Tool } from './model'
-import { measureText } from './render'
+import { measureText, shapeFill, svg } from './render'
 import { button, dialog, div, fileInput, icon, item, node, Popup, swatches } from './ui'
 
 const tools: [Tool, IconNode, string, string, string?][] = [
@@ -137,7 +137,7 @@ function properties(editor: Editor, addToLibrary: () => void) {
     )
     if (['rectangle', 'ellipse', 'diamond', 'line'].includes(type)) {
       panel.append(
-        'Fill',
+        'Background',
         swatches(
           ['transparent', '#ffc9c9', '#b2f2d5', '#b7dcff', '#ffec99', '#d9c8ff'],
           style.backgroundColor,
@@ -145,6 +145,26 @@ function properties(editor: Editor, addToLibrary: () => void) {
           (backgroundColor) => editor.setStyle({ backgroundColor }),
         ),
       )
+      if (style.backgroundColor !== 'transparent') {
+        const fills = div('choices fills')
+        for (const [fillStyle, label] of [
+          ['hachure', 'Hachure'],
+          ['cross-hatch', 'Cross-hatch'],
+          ['solid', 'Solid'],
+        ]) {
+          const control = button(label + ' fill', null, () => editor.setStyle({ fillStyle }))
+          const sample = svg('svg', { width: 16, height: 16, 'aria-hidden': 'true' })
+          sample.append(svg('rect', {
+            x: 0.75, y: 0.75, width: 14.5, height: 14.5, rx: 2.5,
+            stroke: 'currentColor', 'stroke-width': 1.5,
+            fill: shapeFill(sample, 'currentColor', fillStyle, 4),
+          }))
+          control.replaceChildren(sample)
+          control.ariaPressed = String(style.fillStyle === fillStyle)
+          fills.append(control)
+        }
+        panel.append('Fill', fills)
+      }
     }
     const choices = div('choices')
     if (type === 'text') {
