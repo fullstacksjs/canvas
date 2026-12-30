@@ -164,7 +164,7 @@ function properties(editor: Editor, addToLibrary: () => void) {
     } else {
       for (const width of [1, 2, 4, 8]) {
         const control = button('Stroke width ' + width, null, () => editor.setStyle({ strokeWidth: width }))
-        const line = node('i')
+        const line = node('i', 'stroke-width')
         line.style.height = width + 'px'
         control.replaceChildren(line)
         control.ariaPressed = String(style.strokeWidth === width)
