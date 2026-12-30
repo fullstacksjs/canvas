@@ -45,6 +45,7 @@ export class Editor {
   tool: Tool = 'selection'
   locked = false
   snap = false
+  smartGuides = true
   viewOnly = false
   style = { ...defaults }
   fontSize = 22

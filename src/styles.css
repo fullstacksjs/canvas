@@ -347,7 +347,14 @@ dialog input {
   .warning { width: 95vw; flex-wrap: wrap; }
   .settings .help.panel { display: none; }
 }
-@media (max-width: 374px) {
+@media (max-width: 430px) {
+  .settings > div.panel, .undo-redo-buttons { gap: 0; padding: 2px; }
+  .settings .panel > button, .undo-redo-buttons button { width: 30px; }
+}
+@media (max-width: 355px) {
+  .settings .panel > button, .undo-redo-buttons button { width: 24px; }
+}
+@media (max-width: 390px) {
   .workspace { --zoom-width: 124px; }
   .zoom > i, .zoom > button[aria-label="Zoom to fit"] { display: none; }
 }

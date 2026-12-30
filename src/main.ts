@@ -81,6 +81,7 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
   }
   const session = new Session(board, db, status)
   const editor = new Editor(host, board.scene, signal, session.update, toast)
+  editor.smartGuides = preference('smartGuides') !== 'off'
   toolbar(editor, controls, popup, storePreference, saveToLibrary, find)
   const importer = fileInput('.excalidraw,.json,.png,.svg', openFile)
   const hamburger = button('Main menu', Menu, mainMenu, 'panel hamburger', 20)
