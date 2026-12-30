@@ -19,6 +19,20 @@ Press **?** for shortcuts, **V** to select, **P** to draw, or hold **Space** and
 
 Draw an arrow to the edge of a shape to attach it. Draw a frame around objects to move them together. Use **Add to library** in the selection panel to reuse a selection on another board.
 
+## WebMCP
+
+Open Canvas in a WebMCP-capable browser connected to your assistant. Use the same browser profile and address where you draw. With local storage available, Canvas registers five tools automatically. Browsers without WebMCP can still use the editor.
+
+Try asking “Create a board called Release plan with three boxes labeled Build, Test, and Ship, connected by arrows.” Then ask “Change Test to Review and make its box yellow.”
+
+- `list_boards` returns local board names, IDs, revisions and the active ID.
+- `read_board` returns the active board or a supplied `boardId` without switching. It includes element IDs, text, geometry and styling. Image bytes are omitted.
+- `open_board` switches to a saved board by `boardId`.
+- `create_board` opens a new board with a name, optional background and optional elements.
+- `edit_board` takes the active board’s `boardId` and `revision` from the last read (use the returned `id` as `boardId`). It can add, update or remove elements and change the background in one undo step. If the revision changes, read the board again before retrying.
+
+Tools can create shapes, frames, text and paths. Positions use canvas coordinates. Paths start at `[0, 0]` and use offsets from the element’s position. Use separate text elements for labels. Canvas saves changes locally. A connected assistant can receive board content when it invokes a read tool.
+
 ## Your data
 
 - Boards, embedded images, and library items live in IndexedDB. Preferences live in local storage. No account or application backend is required.
