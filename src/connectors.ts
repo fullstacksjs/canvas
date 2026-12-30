@@ -5,7 +5,9 @@ function localPoint(el: DrawingElement, p: Point): Point {
   return [x - el.x, y - el.y]
 }
 
-function bindingAt(elements: Drawing['elements'], point: Point, tolerance: number) {
+export const bindingRadius = 10
+
+export function bindingTarget(elements: Drawing['elements'], point: Point, zoom: number) {
   for (let i = elements.length - 1; i >= 0; i--) {
     const el = elements[i]
     if (!['ellipse', 'rectangle', 'diamond', 'image', 'text'].includes(el.type) || !el.width || !el.height)
@@ -21,9 +23,14 @@ function bindingAt(elements: Drawing['elements'], point: Point, tolerance: numbe
       if (!ratio) continue
       distance = Math.hypot(dx, dy) * (1 - 1 / ratio)
     }
-    if (Math.abs(distance) <= tolerance) return { elementId: el.id, focus: 0, gap: Math.max(1, distance) }
+    if (Math.abs(distance) <= bindingRadius / zoom) return { el, distance }
   }
   return null
+}
+
+function bindingAt(elements: Drawing['elements'], point: Point, zoom: number) {
+  const target = bindingTarget(elements, point, zoom)
+  return target && { elementId: target.el.id, focus: 0, gap: Math.max(1, target.distance) }
 }
 
 // Moving the bend keeps both bindings. Moving an endpoint only updates that end.
@@ -33,9 +40,9 @@ export function attach(arrow: DrawingElement, elements: Drawing['elements'], zoo
   return {
     ...arrow,
     startBinding:
-      handle === 'point1' ? arrow.startBinding : bindingAt(elements, [arrow.x, arrow.y], 10 / zoom),
+      handle === 'point1' ? arrow.startBinding : bindingAt(elements, [arrow.x, arrow.y], zoom),
     endBinding:
-      handle === 'point0' ? arrow.endBinding : bindingAt(elements, [arrow.x + dx, arrow.y + dy], 10 / zoom),
+      handle === 'point0' ? arrow.endBinding : bindingAt(elements, [arrow.x + dx, arrow.y + dy], zoom),
   }
 }
 
