@@ -17,6 +17,7 @@ export type Tool = Shape | 'hand' | 'selection' | 'eraser' | 'laser'
 export type Style = {
   strokeColor: string
   backgroundColor: string
+  fillStyle: string
   strokeWidth: number
   roughness: number
   strokeStyle: string
@@ -33,7 +34,6 @@ export interface DrawingElement extends Box, Style {
   version: number
   versionNonce: number
   updated: number
-  fillStyle: string
   link: string | null
   startBinding?: { elementId: string } | null
   endBinding?: { elementId: string } | null
@@ -70,6 +70,7 @@ const random = () => Math.floor(Math.random() * 0x7fffffff)
 export const defaults: Style = {
   strokeColor: '#22232a',
   backgroundColor: 'transparent',
+  fillStyle: 'solid',
   strokeWidth: 2,
   roughness: 1,
   strokeStyle: 'solid',
@@ -91,7 +92,6 @@ export function shape(type: Shape, [x, y]: Point, style = defaults): DrawingElem
     version: 1,
     versionNonce: random(),
     updated: Date.now(),
-    fillStyle: 'solid',
     link: null,
     isDeleted: false,
     locked: false,
