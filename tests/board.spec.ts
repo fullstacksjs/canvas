@@ -147,6 +147,42 @@ test('offline SVG and PNG exports contain the drawing', async ({ page, context }
   }
 })
 
+test('image exports support custom and transparent backgrounds without changing the board', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Rectangle')
+  await button(page, 'Toggle dark mode').click()
+  const color = page.getByLabel('Export background color')
+  const background = page.getByLabel('Image background')
+  for (const opaque of [true, false]) {
+    for (const format of ['SVG drawing', 'PNG image']) {
+      await button(page, 'Export').click()
+      await background.setChecked(opaque)
+      if (opaque && format === 'SVG drawing') await color.fill('#123456')
+      const [file] = await Promise.all([page.waitForEvent('download'), button(page, format).click()])
+      const data = await readFile(await file.path())
+      if (format === 'SVG drawing') {
+        expect(data.toString().includes('fill="#123456"')).toBe(opaque)
+      } else {
+        const pixel = await page.evaluate(async (url) => {
+          const image = new Image()
+          image.src = url
+          await image.decode()
+          const ctx = document.createElement('canvas').getContext('2d')!
+          ctx.drawImage(image, 0, 0)
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+        }, 'data:image/png;base64,' + data.toString('base64'))
+        expect(pixel).toEqual(opaque ? [18, 52, 86, 255] : [0, 0, 0, 0])
+      }
+    }
+  }
+  expect(JSON.parse((await editableFile(page)).toString()).appState.viewBackgroundColor).toBe('#ffffff')
+  await button(page, 'Export').click()
+  await background.check()
+  await button(page, 'Use canvas background').click()
+  await expect(color).toHaveValue('#ffffff')
+})
+
 test('stale tab cannot overwrite edits and can save a separate copy', async ({ page, context }) => {
   await open(page)
   await blank(page)

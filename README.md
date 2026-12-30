@@ -37,7 +37,7 @@ Tools can create shapes, frames, text and paths. Positions use canvas coordinate
 
 - Boards, embedded images, and library items live in IndexedDB. Preferences live in local storage. No account or application backend is required.
 - Use the same browser profile and address each time. Changing the host or port opens a different storage area. Clearing site data removes local boards.
-- **Export → Editable file** downloads an `.excalidraw` backup. Use **Main menu → Import file** or drop a drawing onto the canvas to open it as a new board. PNG and SVG exports are also available. **Ctrl/Cmd + S** flushes local changes and **Ctrl/Cmd + Shift + S** opens export options.
+- **Export → Editable file** downloads an `.excalidraw` backup. Use **Main menu → Import file** or drop a drawing onto the canvas to open it as a new board. Choose **PNG image** or **SVG drawing** to download an image. Under **Image background**, click the color swatch to choose an export color, use **Reset** to match the canvas, or uncheck the box for transparency. These settings also apply to **Copy image** and leave the board unchanged. **Ctrl/Cmd + S** flushes local changes and **Ctrl/Cmd + Shift + S** opens export options.
 - Concurrent edits in two tabs trigger a warning. Use **Save a copy** to keep both versions. Undo history lasts for the current editing session.
 
 The editor reads and writes the common Excalidraw shapes, paths, arrows, text, images and frames. Keep the original file when importing complex drawings. Fonts, sketch effects, image crops and advanced connector routing can look different. Unsupported element types such as live embeds prevent import.

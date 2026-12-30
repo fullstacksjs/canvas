@@ -148,8 +148,7 @@ export async function exportBoard(
   drawing: Drawing,
   name: string,
   format: Format,
-  background: boolean,
-  dark: boolean,
+  { background, customColor, dark }: { background: boolean; customColor?: string; dark: boolean },
 ) {
   const filename = name.replace(/[/\\:*?"<>|]/g, '-') + '.' + format
   if (format === 'excalidraw') {
@@ -165,12 +164,14 @@ export async function exportBoard(
     return
   }
   if (!drawing.elements.length) throw new Error('Empty drawing')
-  const root = picture(drawing, 32, background ? drawing.background : undefined)
+  const root = picture(drawing, 32, background ? customColor ?? drawing.background : undefined)
+  // Keep the chosen color literal while applying the dark theme to the artwork.
+  const filterTarget = background && customColor ? 'svg > g' : 'svg'
   const style = svg('style')
   const font = await dataURL(await (await fetch(handwriting)).blob())
   style.textContent =
     `@font-face{font-family:Excalifont;src:url(${font})}` +
-    (dark ? 'svg,image{filter:invert(93%) hue-rotate(180deg)}' : '')
+    (dark ? filterTarget + ',image{filter:invert(93%) hue-rotate(180deg)}' : '')
   root.prepend(style)
   const blob = new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' })
   if (format === 'svg') download(blob, filename)

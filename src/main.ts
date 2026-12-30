@@ -249,10 +249,15 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
   }
 
   let background = true
+  let customColor: string | undefined
   async function download(format: Format, selection = false) {
     try {
       const drawing = selection ? { ...editor.drawing, elements: editor.selected } : editor.drawing
-      await exportBoard(drawing, board.name, format, background, host.classList.contains('dark'))
+      await exportBoard(drawing, board.name, format, {
+        background,
+        customColor,
+        dark: host.classList.contains('dark'),
+      })
       if (format === 'clipboard') toast('Copied image to clipboard')
     } catch {
       toast(
@@ -277,7 +282,34 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
       )
       if (editor.selection.size)
         menu.append(checkbox('Selection only', false, (value) => (selection = value)))
-      menu.append(checkbox('Image background', background, (value) => (background = value)))
+      const color = node('input')
+      color.type = 'color'
+      color.ariaLabel = 'Export background color'
+      const caption = node('span')
+      const reset = button('Use canvas background', null, () => {
+        customColor = undefined
+        updateColor()
+      })
+      reset.textContent = 'Reset'
+      const row = div('export-color', node('label', '', color, caption), reset)
+      function updateColor() {
+        row.hidden = !background
+        color.value = customColor ?? editor.drawing.background
+        caption.textContent = customColor ?? 'Canvas color'
+        reset.disabled = !customColor
+      }
+      color.oninput = () => {
+        customColor = color.value
+        updateColor()
+      }
+      updateColor()
+      menu.append(
+        checkbox('Image background', background, (value) => {
+          background = value
+          updateColor()
+        }),
+        row,
+      )
     })
   }
 
