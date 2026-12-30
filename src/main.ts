@@ -43,6 +43,9 @@ import {
   swatches,
 } from './ui'
 import './styles.css'
+import type { BoardWorkspace } from './webmcp'
+
+let active: BoardWorkspace
 
 function storePreference(name: string, value: string) {
   try {
@@ -137,6 +140,7 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
       const next = await action(db)
       life.abort()
       workspace(next, db, library)
+      return next
     } catch (error) {
       if (error instanceof Conflict) status('Board changed')
       toast(
@@ -450,6 +454,12 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
   )
   window.addEventListener('keyup', session.flush, { signal })
   window.addEventListener('pointerup', session.flush, { signal })
+  if (db) {
+    active = {
+      db, session, editor, changeBoard,
+      ready: () => !signal.aborted && canEdit() && !host.matches(':active') && !editor.viewOnly,
+    }
+  }
 }
 
 async function start() {
@@ -465,5 +475,9 @@ async function start() {
     board = newBoard('Untitled')
   }
   workspace(board, db, library)
+  if (db && ('modelContext' in document || 'modelContext' in navigator)) {
+    const { registerBoardTools } = await import('./webmcp')
+    registerBoardTools(() => active)
+  }
 }
 void start()

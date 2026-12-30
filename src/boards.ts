@@ -101,12 +101,12 @@ export class Boards {
     return (await this.db.getAll('boards')).sort((a, b) => b.updated - a.updated)
   }
 
-  async open(id: string): Promise<Board> {
-    const tx = this.db.transaction(['boards', 'scenes', 'settings'], 'readwrite')
+  async open(id: string, activate = true): Promise<Board> {
+    const tx = this.db.transaction(['boards', 'scenes', 'settings'], activate ? 'readwrite' : 'readonly')
     const info = await tx.objectStore('boards').get(id)
     const scene = await tx.objectStore('scenes').get(id)
     if (!info || !scene) throw new Error('Board no longer exists')
-    await tx.objectStore('settings').put(id, 'current')
+    if (activate) await tx.objectStore('settings').put!(id, 'current')
     await tx.done
     return { ...info, scene }
   }
