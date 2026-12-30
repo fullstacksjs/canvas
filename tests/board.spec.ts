@@ -577,3 +577,39 @@ test('move guides preview edges and centers and respect object snapping', async 
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('multi-selection aligns edges and centers and distributes unequal shapes in one undo step', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await page.keyboard.press('r')
+  await drag(page, 380, 200, 460, 260)
+  await expect(button(page, 'Align left')).toHaveCount(0)
+  await page.keyboard.press('r')
+  await drag(page, 540, 320, 580, 360)
+  await page.keyboard.press('r')
+  await drag(page, 840, 550, 940, 630)
+  const positions = async (axis: 'x' | 'y') => (await saved(page)).elements.map((el) => el[axis])
+  for (const [shortcut, axis, expected] of [
+    ['Alt+a', 'x', [-260, -260, -260]],
+    ['Alt+h', 'x', [-20, 0, -30]],
+    ['Alt+d', 'x', [220, 260, 200]],
+    ['Alt+w', 'y', [-200, -200, -200]],
+    ['Alt+v', 'y', [-15, -5, -25]],
+    ['Alt+s', 'y', [170, 190, 150]],
+    ['Control+Alt+h', 'x', [-260, -10, 200]],
+    ['Control+Alt+v', 'y', [-200, -15, 150]],
+  ] as const) {
+    await page.keyboard.press('Control+a')
+    await page.keyboard.press(shortcut)
+    await expect.poll(() => positions(axis)).toEqual(expected)
+    await page.keyboard.press('Control+z')
+    await expect.poll(() => positions(axis)).toEqual(axis === 'x' ? [-260, -100, 200] : [-200, -80, 150])
+  }
+  await drag(page, 330, 160, 620, 400)
+  await button(page, 'Group').click()
+  await expect(button(page, 'Align right')).toHaveCount(0)
+  await page.keyboard.press('Control+a')
+  await expect(button(page, 'Distribute horizontal spacing')).toHaveCount(0)
+  await button(page, 'Align right').click()
+  await expect.poll(() => positions('x')).toEqual([100, 260, 200])
+})
