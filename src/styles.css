@@ -45,15 +45,15 @@ body { font: 14px Inter, sans-serif; }
   --highlight: #463f68;
   --selected: #c6bbff;
   --shadow: 0 2px 10px #0003;
-  --dot: #ffffff22;
+  --dot: #d7d7d7;
   color-scheme: dark;
 }
-.workspace.dotted .excalidraw canvas.interactive {
+.workspace.dotted .surface {
   background-image: radial-gradient(circle, var(--dot) 0.95px, transparent 1.1px);
   background-size: var(--gap, 22px) var(--gap, 22px);
   background-position: var(--offset, 0 0);
 }
-.workspace.dotted.light .excalidraw canvas.interactive { mix-blend-mode: darken; }
+
 .controls, .warning, dialog {
   font-family: Inter, sans-serif;
   color: var(--text);
@@ -83,8 +83,7 @@ body { font: 14px Inter, sans-serif; }
 .controls button:hover, dialog button:hover { background-color: var(--hover); }
 .controls button:disabled { opacity: 0.46; cursor: default; }
 .controls svg, dialog svg { stroke-width: 1.9; flex-shrink: 0; }
-.panel, .controls button.panel, .workspace .excalidraw .undo-redo-buttons,
-.workspace .excalidraw .selected-shape-actions > .Island {
+.panel, .controls button.panel {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -147,7 +146,7 @@ body { font: 14px Inter, sans-serif; }
   letter-spacing: -0.02em;
 }
 .actions button.export { padding: 0 18px; }
-.actions button.library[aria-pressed=true] { color: var(--selected); background: var(--highlight); }
+.actions button.library[aria-expanded=true] { color: var(--selected); background: var(--highlight); }
 .tool-dock { left: 50%; transform: translateX(-50%); }
 .tools { padding: 6px; gap: 3px; border-radius: 15px; }
 .tools .tool {
@@ -255,39 +254,67 @@ dialog input {
 .controls button.exit-mode { padding: 9px 15px; }
 .loading { position: absolute; inset: 0; z-index: 100; cursor: progress; }
 
-/* Leave editing panels, dialogs, keyboard handling and undo history with Excalidraw. */
-.workspace .excalidraw { --ui-font: Inter, sans-serif; --color-primary: var(--selected); }
-.workspace .excalidraw :is(.shapes-section, .main-menu-trigger, .default-sidebar-trigger,
-  .zoom-actions, .layer-ui__wrapper__footer-right, .App-top-bar, .welcome-screen-center) { display: none; }
-.workspace .excalidraw .App-menu_top__left { position: absolute; top: calc(var(--props-top) - 16px); left: calc(var(--margin) - 16px); gap: 0; }
-.workspace .excalidraw .selected-shape-actions > .Island { max-height: calc(100dvh - var(--props-top) - 82px) !important; display: block; }
-.workspace .excalidraw .sidebar { z-index: 12; }
-.workspace .excalidraw .undo-redo-buttons {
-  --lg-icon-size: 25px;
-  position: fixed;
+@font-face {
+  font-family: Excalifont;
+  src: url('excalifont/fonts/Excalifont-Regular.woff2') format('woff2');
+  font-display: swap;
+}
+[hidden], .view-only button.library { display: none !important; }
+.surface { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; user-select: none; touch-action: none; cursor: crosshair; }
+.surface[data-tool=selection] { cursor: default; }
+.surface[data-tool=selection] [data-id] { cursor: move; }
+.surface[data-tool=text] { cursor: text; }
+.surface[data-tool=eraser] { cursor: cell; }
+.surface[data-tool=hand], .surface.pan, .surface.pan [data-id] { cursor: grab; }
+.surface[data-tool=hand]:active, .surface.pan:active { cursor: grabbing; }
+.dark .surface, .dark .surface image, .dark .text-editor, .dark .library-item > button > svg { filter: invert(93%) hue-rotate(180deg); }
+.text-editor {
+  position: absolute; z-index: 4; border: 0; margin: 0; padding: 0;
+  background: transparent; outline: 1px dashed #917ff1; resize: none; overflow: hidden;
+}
+.undo-redo-buttons {
+  position: absolute;
   bottom: var(--bar-bottom);
   left: calc(var(--margin) + var(--zoom-width) + 10px);
   height: var(--panel-height);
   padding: 4px;
-  margin: 0;
   gap: 3px;
 }
-.workspace .excalidraw .undo-redo-buttons button {
-  height: 33px !important; width: 33px !important;
-  border: none !important;
-  background: transparent !important;
-  color: var(--text);
-  border-radius: 8px !important;
+.undo-redo-buttons button { width: 33px; height: 33px; }
+.toast { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%); padding: 12px 20px; z-index: 12; }
+.properties {
+  position: absolute; left: var(--margin); top: var(--props-top); z-index: 5;
+  display: grid; width: 202px; padding: 14px; gap: 8px; font-size: 12px;
+  max-height: calc(100dvh - var(--props-top) - 78px); overflow: auto;
 }
-.workspace .excalidraw .undo-redo-buttons button:not(:disabled):hover { background: var(--hover) !important; }
-.workspace .excalidraw .undo-redo-buttons button:disabled { opacity: .52; }
-.workspace .excalidraw .undo-redo-buttons .ToolIcon__icon { background: transparent !important; color: inherit; }
-.workspace .excalidraw .undo-redo-buttons .ToolIcon__icon svg,
-.workspace .excalidraw .App-toolbar-content button[data-testid] svg {
-  width: 26px; height: 26px; color: var(--text);
+.properties .swatches { padding: 0 0 4px; }
+.properties .swatches button { width: 24px; height: 24px; }
+.properties .swatches:first-of-type svg { color: white; }
+.swatches .transparent { background: linear-gradient(135deg, transparent 47%, #eb6565 48% 52%, transparent 53%); }
+.choices { display: flex; gap: 3px; }
+.choices button { height: 29px; flex: 1; background: var(--hover); }
+.choices button[aria-pressed=true] { color: var(--selected); background: var(--highlight); }
+.choices i { width: 65%; background: currentColor; border-radius: 2px; }
+.shortcut { display: flex; justify-content: space-between; margin-block: 10px; font-size: 13px; }
+.shortcut kbd { color: var(--muted); }
+.search-results { display: grid; margin-top: 12px; max-height: 45vh; overflow-y: auto; }
+.search-results button { padding: 8px; justify-content: start; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.library-menu { right: 0; width: min(320px, 94vw); padding: 12px; }
+.library-menu .dialog-heading { margin: 2px 6px 12px; }
+.library-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.library-item { position: relative; }
+.library-item .insert-item { width: 100%; height: 88px; border: 1px solid var(--edge); }
+.library-item svg { width: 76%; height: 76%; }
+.library-item .remove-item { position: absolute; right: 2px; top: 2px; height: 18px; width: 18px; }
+.tools .more[aria-expanded=true] { color: var(--selected); background: var(--highlight); }
+@media (max-width: 760px), (max-height: 520px) {
+  .properties {
+    display: flex; align-items: center; top: auto; bottom: calc(var(--bar-bottom) + var(--panel-height) + 10px);
+    width: calc(100% - var(--margin) * 2); padding: 8px; white-space: nowrap; gap: 10px;
+  }
+  .properties .swatches { gap: 4px; padding: 0; }
+  .choices button { min-width: 28px; }
 }
-.workspace .excalidraw .undo-redo-buttons svg path { stroke-width: 1.4; }
-
 @media (max-width: 1130px) {
   .workspace { --margin: 15px; --tool-size: 37px; }
   .actions button.export, .actions button.library { padding: 0 12px; }
@@ -299,23 +326,6 @@ dialog input {
   .workspace { --props-top: 140px; }
   .more-tools { max-height: calc(100dvh - 160px); }
 }
-.workspace:has(.App-toolbar-content > .ToolIcon_type_button--show) :is(.zoom, .settings) {
-  bottom: calc(var(--bar-bottom) + 59px);
-}
-.workspace .excalidraw--mobile .App-toolbar-content { justify-content: space-around; }
-.workspace .excalidraw--mobile .App-bottom-bar > .Island { border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
-.workspace .App-bottom-bar > .Island:not(:has(.App-toolbar-content > .ToolIcon_type_button--show)) {
-  position: fixed;
-  left: calc(var(--margin) + var(--zoom-width) + 9px);
-  bottom: var(--bar-bottom);
-  height: var(--panel-height);
-  min-width: 0;
-  width: auto;
-  justify-content: center;
-  padding: 2px !important;
-}
-.workspace .App-toolbar-content button[data-testid]:disabled { opacity: .52; }
-.workspace:has(.App-mobile-menu) :is(.zoom, .settings) { display: none; }
 @media (max-width: 580px) {
   .workspace { --margin: 12px; --tool-size: 36px; --panel-height: 40px; --zoom-width: 157px; }
   .actions, .document, .settings { gap: 7px; }
@@ -334,7 +344,7 @@ dialog input {
   .tools .divider { margin: 0 3px; }
   .settings > div.panel { padding: 2px; }
   .zoom .percentage { font-size: 12px; }
-  .warning { width: 95vw; }
+  .warning { width: 95vw; flex-wrap: wrap; }
   .settings .help.panel { display: none; }
 }
 @media (max-width: 374px) {
@@ -354,5 +364,5 @@ dialog input {
   .tool-dock { max-width: calc(100vw - 130px); }
   .tools { overflow-x: auto; scrollbar-width: none; }
   .actions button.export { padding: 0 10px; }
-  .workspace:has(.App-toolbar-content > .ToolIcon_type_button--show) :is(.zoom, .settings) { display: none; }
+
 }

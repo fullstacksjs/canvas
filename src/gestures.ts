@@ -1,0 +1,426 @@
+import { attach, followTargets } from './connectors'
+import type { Editor } from './editor'
+import {
+  bounds,
+  center,
+  contains,
+  edit,
+  pointBounds,
+  rotate,
+  shape,
+  type Box,
+  type DrawingElement,
+  type Point,
+} from './model'
+import { pathThrough, svg } from './render'
+
+const corners = ['nw', 'ne', 'se', 'sw']
+
+export function drawSelection(layer: SVGGElement, selected: DrawingElement[], zoom: number) {
+  const box = bounds(selected)
+  const size = 9 / zoom,
+    gap = 4 / zoom
+  const x = box.x - gap,
+    y = box.y - gap
+  const w = box.width + gap * 2,
+    h = box.height + gap * 2
+  const border = { stroke: '#7961e8', 'stroke-width': 1.4 / zoom }
+  const el = selected[0]
+  if (
+    selected.length === 1 &&
+    (el.type === 'arrow' || el.type === 'line') &&
+    el.points?.length === 2 &&
+    !el.angle
+  ) {
+    for (const [index, [px, py]] of el.points.entries()) {
+      layer.append(
+        svg('circle', {
+          ...border,
+          cx: el.x + px,
+          cy: el.y + py,
+          r: size * 0.65,
+          fill: 'white',
+          'data-handle': 'point' + index,
+          cursor: 'move',
+        }),
+      )
+    }
+    return
+  }
+  layer.append(svg('rect', { ...border, x, y, width: w, height: h, fill: 'none', 'pointer-events': 'none' }))
+  for (const handle of corners) {
+    const grip = svg('rect', {
+      ...border,
+      x: x + (handle.includes('e') ? w : 0) - size / 2,
+      y: y + (handle.includes('s') ? h : 0) - size / 2,
+      width: size,
+      height: size,
+      rx: 2 / zoom,
+      fill: 'white',
+      'data-handle': handle,
+      cursor: handle + '-resize',
+    })
+    layer.append(grip)
+  }
+  layer.append(
+    svg('circle', {
+      ...border,
+      cx: x + w / 2,
+      cy: y - 22 / zoom,
+      r: size * 0.6,
+      fill: 'white',
+      'data-handle': 'rotate',
+      cursor: 'grab',
+    }),
+  )
+}
+
+function transform(box: Box, handle: string, from: Point, to: Point, constrain: boolean) {
+  const dx = to[0] - from[0],
+    dy = to[1] - from[1]
+  if (handle.startsWith('point')) {
+    return (el: DrawingElement) => {
+      const [x, y] = el.points![1]
+      const start = handle === 'point0'
+      const end: Point = start ? [x - dx, y - dy] : [x + dx, y + dy]
+      return edit(el, {
+        x: el.x + (start ? dx : 0),
+        y: el.y + (start ? dy : 0),
+        points: [[0, 0], end],
+        width: Math.abs(end[0]),
+        height: Math.abs(end[1]),
+      })
+    }
+  }
+  if (handle === 'rotate') {
+    const pivot = center(box)
+    const angleAt = ([x, y]: Point) => Math.atan2(y - pivot[1], x - pivot[0])
+    let angle = angleAt(to) - angleAt(from)
+    if (constrain) angle = (Math.round((angle * 12) / Math.PI) * Math.PI) / 12
+    return (el: DrawingElement) => {
+      const [x, y] = center(bounds([el]))
+      const [rx, ry] = rotate([x, y], pivot, angle)
+      return edit(el, { x: el.x + rx - x, y: el.y + ry - y, angle: el.angle + angle })
+    }
+  }
+  if (!handle) return (el: DrawingElement) => edit(el, { x: el.x + dx, y: el.y + dy })
+  const west = handle.includes('w'),
+    north = handle.includes('n')
+  const x = box.x + (west ? box.width : 0),
+    y = box.y + (north ? box.height : 0)
+  let sx = box.width ? Math.max(0.01, 1 + (west ? -dx : dx) / box.width) : 1
+  let sy = box.height ? Math.max(0.01, 1 + (north ? -dy : dy) / box.height) : 1
+  if (constrain) sx = sy = Math.abs(sx - 1) > Math.abs(sy - 1) ? sx : sy
+  return (el: DrawingElement) =>
+    edit(el, {
+      x: x + (el.x - x) * sx,
+      y: y + (el.y - y) * sy,
+      width: el.width * sx,
+      height: el.height * sy,
+      points: el.points?.map(([px, py]) => [px * sx, py * sy]),
+      fontSize: el.fontSize && el.fontSize * sy,
+    })
+}
+
+type Drag = (p: Point, event: PointerEvent, done: boolean) => void
+
+function related(editor: Editor, hits: DrawingElement[]) {
+  const groups = new Set(hits.flatMap((el) => el.groupIds))
+  const ids = new Set(hits.map((el) => el.id))
+  for (const el of editor.drawing.elements) {
+    if (
+      el.groupIds.some((id) => groups.has(id)) ||
+      (el.frameId && ids.has(el.frameId)) ||
+      (el.containerId && ids.has(el.containerId))
+    )
+      ids.add(el.id)
+  }
+  return ids
+}
+
+function selectDrag(
+  editor: Editor,
+  start: Point,
+  hit: DrawingElement | undefined,
+  handle: string,
+  e: PointerEvent,
+): Drag | undefined {
+  const { elements } = editor.drawing
+  if (!hit && !handle) {
+    const previous = e.shiftKey ? [...editor.selection] : []
+    editor.select(previous)
+    return (p, _, done) => {
+      const box = pointBounds([start, p])
+      const hits = elements.filter((el) => !el.locked && contains(box, bounds([el])))
+      const ids = related(editor, hits)
+      for (const id of previous) ids.add(id)
+      if (done) return editor.select(ids)
+      editor.highlight(elements.filter((el) => ids.has(el.id)))
+      editor.overlay.append(
+        svg('rect', {
+          ...box,
+          fill: '#8462ff20',
+          stroke: '#7961e8',
+          'vector-effect': 'non-scaling-stroke',
+        }),
+      )
+    }
+  }
+  if (hit && !handle) {
+    const group = related(editor, [hit])
+    if (e.shiftKey) {
+      const next = new Set(editor.selection)
+      for (const id of group) {
+        if (editor.selection.has(hit.id)) next.delete(id)
+        else next.add(id)
+      }
+      editor.select(next)
+      return
+    }
+    if (!editor.selection.has(hit.id)) editor.select(group)
+  }
+  const selected = editor.selected
+  const box = bounds(selected)
+  const keepRatio = selected.some((el) => el.type === 'text' || el.type === 'image' || el.angle)
+  let moved = false
+  return (p, event, done) => {
+    if (!moved && Math.hypot(p[0] - start[0], p[1] - start[1]) * editor.camera.zoom < 2) return
+    moved = true
+    if (editor.snap && !handle) {
+      const target: Point = [box.x + p[0] - start[0], box.y + p[1] - start[1]]
+      const [x, y] = snapped(editor, target)
+      p = [start[0] + x - box.x, start[1] + y - box.y]
+    }
+    const resize = transform(box, handle, start, p, event.shiftKey || keepRatio)
+    const next = elements.map((el) => (editor.selection.has(el.id) ? resize(el) : el))
+    if (!done) return editor.preview(followTargets(next, elements))
+    const attached = next.map((el) =>
+      editor.selection.has(el.id) ? attach(el, next, editor.camera.zoom, handle) : el,
+    )
+    editor.commit({ elements: attached }, editor.selection)
+  }
+}
+
+function snapped(editor: Editor, p: Point) {
+  if (!editor.snap) return p
+  const result: Point = [...p]
+  const distance = [7 / editor.camera.zoom, 7 / editor.camera.zoom]
+  for (const el of editor.drawing.elements) {
+    if (editor.selection.has(el.id)) continue
+    const b = bounds([el])
+    for (const point of [[b.x, b.y], center(b), [b.x + b.width, b.y + b.height]]) {
+      for (const i of [0, 1]) {
+        const d = Math.abs(p[i] - point[i])
+        if (d < distance[i]) {
+          distance[i] = d
+          result[i] = point[i]
+        }
+      }
+    }
+  }
+  return result
+}
+
+function hitAt(editor: Editor, e: MouseEvent) {
+  const id = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-id]')?.getAttribute('data-id')
+  return editor.drawing.elements.find((el) => el.id === id)
+}
+
+function startDrag(editor: Editor, e: PointerEvent, pan: boolean): Drag | undefined {
+  const start = editor.world([e.clientX, e.clientY])
+  const {
+    tool,
+    camera,
+    drawing: { elements },
+  } = editor
+  if (pan || tool === 'hand' || editor.viewOnly) {
+    return (_, event) =>
+      editor.moveCamera({
+        ...camera,
+        x: camera.x - (event.clientX - e.clientX) / camera.zoom,
+        y: camera.y - (event.clientY - e.clientY) / camera.zoom,
+      })
+  }
+  const hit = hitAt(editor, e)
+  if (tool === 'selection')
+    return selectDrag(editor, start, hit, (e.target as SVGElement).dataset.handle ?? '', e)
+  if (tool === 'text') {
+    editor.editText(start, hit?.type === 'text' ? hit : undefined)
+    return
+  }
+  if (tool === 'eraser') {
+    const erased = new Set<string>()
+    const erase: Drag = (_, event, done) => {
+      const item = hitAt(editor, event)
+      if (item) for (const id of related(editor, [item])) erased.add(id)
+      const next = elements.filter((el) => !erased.has(el.id))
+      if (done && erased.size) editor.commit({ elements: next })
+      else editor.preview(next)
+    }
+    erase(start, e, false)
+    return erase
+  }
+  if (tool === 'laser') {
+    const points = [start]
+    const path = svg('path', {
+      stroke: '#fa4356',
+      'stroke-width': 4 / camera.zoom,
+      fill: 'none',
+      'stroke-linecap': 'round',
+    })
+    editor.overlay.append(path)
+    return (p, _, done) => {
+      points.push(p)
+      path.setAttribute('d', pathThrough(points, true))
+      if (done) path.animate([{ opacity: 1 }, { opacity: 0 }], 450).onfinish = () => path.remove()
+    }
+  }
+  const free = tool === 'freedraw'
+  const linear = tool === 'line' || tool === 'arrow'
+  const origin = free ? start : snapped(editor, start)
+  const el = shape(tool, origin, editor.style)
+  const points: Point[] = [[0, 0]]
+  return (p, event, done) => {
+    if (!free) p = snapped(editor, p)
+    let dx = p[0] - origin[0],
+      dy = p[1] - origin[1]
+    if (event.shiftKey && !free) {
+      if (linear) {
+        const angle = (Math.round((Math.atan2(dy, dx) * 4) / Math.PI) * Math.PI) / 4
+        const length = Math.hypot(dx, dy)
+        dx = Math.cos(angle) * length
+        dy = Math.sin(angle) * length
+      } else {
+        const side = Math.max(Math.abs(dx), Math.abs(dy))
+        dx = dx < 0 ? -side : side
+        dy = dy < 0 ? -side : side
+      }
+    }
+    let item: DrawingElement
+    if (free || linear) {
+      if (!free) points.length = 1
+      const last = points[points.length - 1]
+      if (dx !== last[0] || dy !== last[1]) points.push([dx, dy])
+      const { width, height } = pointBounds(points)
+      item = { ...el, points, width, height }
+    } else item = { ...el, ...pointBounds([origin, [origin[0] + dx, origin[1] + dy]]) }
+    if (!done) {
+      editor.preview([...elements, item])
+      return
+    }
+    const extent = linear ? Math.max(item.width, item.height) : Math.min(item.width, item.height)
+    if (!free && extent * camera.zoom < 2) {
+      editor.preview()
+      return
+    }
+    if (!editor.locked && !free) editor.tool = 'selection'
+    const ids = editor.tool === 'selection' ? [item.id] : []
+    if (ids.length && tool === 'frame') {
+      for (const child of elements) {
+        if (child.type !== 'frame' && contains(item, bounds([child]))) ids.push(child.id)
+      }
+    }
+    editor.commit({ elements: [...elements, attach(item, elements, camera.zoom)] }, ids)
+  }
+}
+
+export function bindGestures(editor: Editor) {
+  const { surface, signal } = editor
+  let drag: Drag | undefined
+  let space = false
+  const pointers = new Map<number, Point>()
+  let pinch: { anchor: Point; distance: number; zoom: number } | undefined
+  function fingers() {
+    const [a, b] = [...pointers.values()]
+    return { mid: center(pointBounds([a, b])), distance: Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1])) }
+  }
+  function cancel() {
+    drag = undefined
+    pinch = undefined
+    pointers.clear()
+    editor.preview()
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if ((e.target as Element).closest('input,textarea,dialog')) return
+      if (e.key === 'Escape') cancel()
+      if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault()
+        space = true
+        surface.classList.add('pan')
+      }
+    },
+    { signal },
+  )
+  function releaseSpace() {
+    space = false
+    surface.classList.remove('pan')
+  }
+  window.addEventListener(
+    'keyup',
+    (e) => {
+      if (e.code === 'Space') releaseSpace()
+    },
+    { signal },
+  )
+  window.addEventListener(
+    'blur',
+    () => {
+      releaseSpace()
+      cancel()
+    },
+    { signal },
+  )
+  surface.onpointerdown = (e) => {
+    if (e.button > 1) return
+    e.preventDefault()
+    editor.finishText()
+    surface.focus({ preventScroll: true })
+    surface.setPointerCapture(e.pointerId)
+    pointers.set(e.pointerId, [e.clientX, e.clientY])
+    if (pointers.size === 1) drag = startDrag(editor, e, space || e.button === 1)
+    if (pointers.size === 2) {
+      drag = undefined
+      editor.preview()
+      const { mid, distance } = fingers()
+      pinch = { anchor: editor.world(mid), distance, zoom: editor.camera.zoom }
+    }
+  }
+  surface.onpointermove = (e) => {
+    if (!pointers.has(e.pointerId)) return
+    pointers.set(e.pointerId, [e.clientX, e.clientY])
+    if (pinch && pointers.size >= 2) {
+      const { mid, distance } = fingers()
+      const zoom = Math.min(30, Math.max(0.1, (pinch.zoom * distance) / pinch.distance))
+      editor.moveCamera({
+        zoom,
+        x: pinch.anchor[0] - (mid[0] - innerWidth / 2) / zoom,
+        y: pinch.anchor[1] - (mid[1] - innerHeight / 2) / zoom,
+      })
+    } else drag?.(editor.world([e.clientX, e.clientY]), e, false)
+  }
+  surface.onpointerup = (e) => {
+    if (!pointers.delete(e.pointerId)) return
+    drag?.(editor.world([e.clientX, e.clientY]), e, true)
+    drag = undefined
+    if (pointers.size < 2) pinch = undefined
+  }
+  surface.onpointercancel = cancel
+  surface.ondblclick = (e) => {
+    if (editor.viewOnly || editor.tool !== 'selection') return
+    const hit = hitAt(editor, e)
+    if (!hit || hit.type === 'text') editor.editText(editor.world([e.clientX, e.clientY]), hit)
+  }
+  surface.onwheel = (e) => {
+    e.preventDefault()
+    const { x, y, zoom } = editor.camera
+    if (e.ctrlKey || e.metaKey) editor.zoomTo(zoom * Math.exp(-e.deltaY * 0.01), [e.clientX, e.clientY])
+    else
+      editor.moveCamera({
+        x: x + (e.shiftKey ? e.deltaY : e.deltaX) / zoom,
+        y: y + (e.shiftKey ? 0 : e.deltaY) / zoom,
+        zoom,
+      })
+  }
+}

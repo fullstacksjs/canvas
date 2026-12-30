@@ -1,16 +1,8 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import { getCommonBounds, hashElementsVersion } from '@excalidraw/excalidraw'
-import type { AppState, BinaryFiles, LibraryItems } from '@excalidraw/excalidraw/types'
-import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import { uniqueId, type LibraryItems, type Scene } from './model'
 import { starterDrawing, starterLibrary } from './starter'
 
 type BoardInfo = { id: string; name: string; updated: number; revision: number; editId?: string }
-export type Scene = {
-  elements: readonly ExcalidrawElement[]
-  files: BinaryFiles
-  background: string
-  camera?: { x: number; y: number; zoom: number }
-}
 export type Board = BoardInfo & { scene: Scene }
 
 interface Storage extends DBSchema {
@@ -21,55 +13,12 @@ interface Storage extends DBSchema {
 }
 
 const blank = (): Scene => ({ elements: [], files: {}, background: '#ffffff' })
-const uniqueId = () => crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join('-')
 // Keep the original storage namespace so existing boards, drafts and preferences remain accessible.
 export const STORAGE_NAMESPACE = 'sketchboard'
 const draftPrefix = STORAGE_NAMESPACE + '-draft-'
 
 export function newBoard(name: string, scene = blank()): Board {
   return { id: uniqueId(), name, updated: Date.now(), revision: 0, scene }
-}
-
-export function initialView(scene: Scene, width = window.innerWidth, height = window.innerHeight) {
-  const [left, top, right, bottom] = scene.elements.length ? getCommonBounds(scene.elements) : [0, 0, 0, 0]
-  const twoRows = width <= 1030 && height > 520
-  const verticalSpace = height <= 520 ? 136 : twoRows ? 234 : 202
-  const fit = Math.min(
-    1,
-    (width - (width < 600 ? 30 : 72)) / (right - left || 1),
-    (height - verticalSpace) / (bottom - top || 1),
-  )
-  const { x, y, zoom } = scene.camera ?? {
-    x: (left + right) / 2,
-    y: (top + bottom) / 2,
-    zoom: scene.elements.length ? Math.max(0.1, Math.floor(fit * 100) / 100) : 1,
-  }
-  return {
-    scrollX: width / (2 * zoom) - x,
-    scrollY: (height / 2 + (!scene.camera && twoRows ? 24 : 0)) / zoom - y,
-    zoom: { value: zoom as AppState['zoom']['value'] },
-    viewBackgroundColor: scene.background,
-  }
-}
-
-export function snapshot(elements: Scene['elements'], state: AppState, files: BinaryFiles): Scene {
-  const visible = elements.filter((el) => !el.isDeleted)
-  const images: BinaryFiles = {}
-  for (const element of visible) {
-    if (element.type === 'image' && element.fileId && files[element.fileId]) {
-      images[element.fileId] = files[element.fileId]
-    }
-  }
-  return {
-    elements: visible,
-    files: images,
-    background: state.viewBackgroundColor,
-    camera: {
-      x: state.width / (2 * state.zoom.value) - state.scrollX,
-      y: state.height / (2 * state.zoom.value) - state.scrollY,
-      zoom: state.zoom.value,
-    },
-  }
 }
 
 export class Conflict extends Error {}
@@ -222,49 +171,22 @@ export class Boards {
 
 export type Status = 'Saved locally' | 'Saving…' | 'Save failed' | 'Board changed'
 
-// Serialize commits and coalesce changes during long strokes. An edit arriving
+// Serialize commits and coalesce rapid edits and camera changes. An edit arriving
 // during an IndexedDB write must still be flushed before switching documents.
 export class Session {
   private timer?: number
   private pending?: Promise<boolean>
   private dirty = false
-  private lastView?: string
-  private lastFiles?: BinaryFiles
-  private size?: { width: number; height: number }
   constructor(
     readonly board: Board,
     private db: Boards | null,
     private status: (s: Status) => void,
   ) {}
 
-  update(
-    elements: Scene['elements'],
-    state: AppState,
-    files: BinaryFiles,
-  ): ReturnType<typeof initialView> | undefined {
-    const { width, height } = state
-    const previous = this.size
-    this.size = { width, height }
-    if (previous && (previous.width !== width || previous.height !== height)) {
-      // Refit an untouched scene. After editing, keep the same point centered.
-      this.lastView = undefined
-      return initialView(this.board.scene, width, height)
-    }
-    const key = [
-      hashElementsVersion(elements),
-      state.scrollX,
-      state.scrollY,
-      state.zoom.value,
-      state.viewBackgroundColor,
-    ].join('/')
-    if (this.lastView === key && this.lastFiles === files) return
-    const first = !this.lastView
-    this.lastView = key
-    this.lastFiles = files
-    if (first) return
-    this.board.scene = snapshot(elements, state, files)
+  update = (scene: Scene) => {
+    this.board.scene = scene
     this.markDirty()
-    this.timer ??= window.setTimeout(() => this.flush(), 180)
+    this.timer ??= window.setTimeout(this.flush, 180)
   }
 
   private markDirty() {
