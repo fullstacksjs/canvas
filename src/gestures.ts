@@ -1,4 +1,4 @@
-import { attach, followTargets } from './connectors'
+import { attach, bindingRadius, bindingTarget, followTargets } from './connectors'
 import type { Editor } from './editor'
 import {
   bounds,
@@ -165,6 +165,63 @@ function related(editor: Editor, hits: DrawingElement[]) {
   return ids
 }
 
+// Ellipses and diamonds bind along rays from the center. A uniform SVG stroke
+// would extend too far from the edge on elongated shapes.
+function radialBand(rx: number, ry: number, diamond: boolean, radius: number) {
+  const outer: Point[] = []
+  const inner: Point[] = []
+  const samples = 128
+  for (let i = 0; i < samples; i++) {
+    const angle = (i * 2 * Math.PI) / samples
+    const u = Math.cos(angle), v = Math.sin(angle)
+    const scale = diamond ? Math.abs(u) + Math.abs(v) : 1
+    const x = rx * u / scale, y = ry * v / scale
+    const offset = radius / Math.hypot(x, y)
+    const inset = Math.max(0, 1 - offset)
+    outer.push([x * (1 + offset), y * (1 + offset)])
+    inner.push([x * inset, y * inset])
+  }
+  function contour(points: Point[]) {
+    if (!diamond) return `M${points.join('L')}Z`
+    // Close along a side so all four tips have a smooth tangent.
+    const side = samples / 8
+    return pathThrough([...points.slice(side), ...points.slice(0, side + 1)], true) + 'Z'
+  }
+  return contour(outer) + contour(inner)
+}
+
+function showBindingArea(editor: Editor, point: Point) {
+  const target = bindingTarget(editor.drawing.elements, point, editor.camera.zoom)
+  if (!target) return
+  const { width, height, angle, type, id } = target.el
+  const [cx, cy] = center(target.el)
+  const radius = bindingRadius / editor.camera.zoom
+  const attrs = {
+    'data-binding-target': id,
+    transform: `translate(${cx} ${cy}) rotate(${(angle * 180) / Math.PI})`,
+    opacity: 0.25,
+    'pointer-events': 'none',
+  }
+  const rx = width / 2, ry = height / 2
+  const area = type === 'ellipse' || type === 'diamond'
+    ? svg('path', {
+        ...attrs,
+        d: radialBand(rx, ry, type === 'diamond', radius),
+        fill: '#7961e8',
+        'fill-rule': 'evenodd',
+      })
+    : svg('rect', {
+        ...attrs,
+        x: -rx,
+        y: -ry,
+        width,
+        height,
+        rx: Math.min(rx, ry, 1.6 * radius),
+        fill: 'none', stroke: '#7961e8', 'stroke-width': 2 * radius,
+      })
+  editor.overlay.prepend(area)
+}
+
 function selectDrag(
   editor: Editor,
   start: Point,
@@ -220,7 +277,15 @@ function selectDrag(
     }
     const resize = transform(box, handle, start, p, event.shiftKey || keepRatio)
     const next = elements.map((el) => (editor.selection.has(el.id) ? resize(el) : el))
-    if (!done) return editor.preview(followTargets(next, elements))
+    if (!done) {
+      editor.preview(followTargets(next, elements))
+      if (selected[0]?.type === 'arrow' && (handle === 'point0' || handle === 'point1')) {
+        const arrow = next.find((el) => el.id === selected[0].id)!
+        const points = canvasPoints(arrow)
+        showBindingArea(editor, points[handle === 'point0' ? 0 : points.length - 1])
+      }
+      return
+    }
     const attached = next.map((el) =>
       editor.selection.has(el.id) ? attach(el, next, editor.camera.zoom, handle) : el,
     )
@@ -305,6 +370,7 @@ function startDrag(editor: Editor, e: PointerEvent, pan: boolean): Drag | undefi
   const free = tool === 'freedraw'
   const linear = tool === 'line' || tool === 'arrow'
   const origin = free ? start : snapped(editor, start)
+  if (tool === 'arrow') showBindingArea(editor, origin)
   const el = shape(tool, origin, editor.style)
   const points: Point[] = [[0, 0]]
   return (p, event, done) => {
@@ -333,6 +399,7 @@ function startDrag(editor: Editor, e: PointerEvent, pan: boolean): Drag | undefi
     } else item = { ...el, ...pointBounds([origin, [origin[0] + dx, origin[1] + dy]]) }
     if (!done) {
       editor.preview([...elements, item])
+      if (tool === 'arrow') showBindingArea(editor, [origin[0] + dx, origin[1] + dy])
       return
     }
     const extent = linear ? Math.max(item.width, item.height) : Math.min(item.width, item.height)
@@ -399,7 +466,14 @@ export function bindGestures(editor: Editor) {
     },
     { signal },
   )
+  function clearHover() {
+    editor.overlay.querySelector('[data-binding-target]')?.remove()
+  }
+  surface.onpointerleave = () => {
+    if (!drag) clearHover()
+  }
   surface.onpointerdown = (e) => {
+    clearHover()
     if (e.button > 1) return
     e.preventDefault()
     editor.finishText()
@@ -415,7 +489,13 @@ export function bindGestures(editor: Editor) {
     }
   }
   surface.onpointermove = (e) => {
-    if (!pointers.has(e.pointerId)) return
+    if (!pointers.has(e.pointerId)) {
+      if (!pointers.size && editor.tool === 'arrow' && !editor.viewOnly) {
+        clearHover()
+        if (!space) showBindingArea(editor, snapped(editor, editor.world([e.clientX, e.clientY])))
+      }
+      return
+    }
     pointers.set(e.pointerId, [e.clientX, e.clientY])
     if (pinch && pointers.size >= 2) {
       const { mid, distance } = fingers()
@@ -441,6 +521,7 @@ export function bindGestures(editor: Editor) {
   }
   surface.onwheel = (e) => {
     e.preventDefault()
+    clearHover()
     const { x, y, zoom } = editor.camera
     if (e.ctrlKey || e.metaKey) editor.zoomTo(zoom * Math.exp(-e.deltaY * 0.01), [e.clientX, e.clientY])
     else
