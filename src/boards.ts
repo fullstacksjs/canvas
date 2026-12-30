@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import { uniqueId, type LibraryItems, type Scene } from './model'
-import { starterDrawing, starterLibrary } from './starter'
+import { starterLibrary } from './starter'
 
 type BoardInfo = { id: string; name: string; updated: number; revision: number; editId?: string }
 export type Board = BoardInfo & { scene: Scene }
@@ -44,9 +44,7 @@ export class Boards {
     await this.recover()
     const current = await this.db.get('settings', 'current')
     if (typeof current === 'string') return this.open(current)
-    const portrait = window.innerWidth < 640 && window.innerHeight > window.innerWidth
-    const scene = { ...blank(), elements: starterDrawing(portrait) }
-    return this.create('Product launch', scene)
+    return this.create('Untitled')
   }
 
   // Browsers can abort IndexedDB transactions on navigation, even after put().

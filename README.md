@@ -1,6 +1,8 @@
-# Canvas
+# <img src="public/icon.svg" width="40" height="40" align="center" alt=""> Canvas
 
-A local-first whiteboard built with vanilla TypeScript. The drawing engine uses native SVG and Pointer Events. The first visit opens an editable example. Use **Main menu → New board** for a blank canvas. Click the title to switch, rename, duplicate, or delete boards.
+A local-first whiteboard built with vanilla TypeScript. The drawing engine uses native SVG and Pointer Events. The first visit opens a blank canvas. Use **Main menu → New board** to create another board. Click the title to switch, rename, duplicate, or delete boards.
+
+![Canvas editor showing an exploded burger diagram with hand-lettered labels and arrows pointing to each ingredient](docs/canvas.png)
 
 ## Run locally
 

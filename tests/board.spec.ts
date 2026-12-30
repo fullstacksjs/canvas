@@ -62,7 +62,6 @@ async function pasteText(page: Page, text: string) {
 
 test('pasting drawing source adds editable elements or an SVG image to the current board', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   const json = (await editableFile(page)).toString()
   const types = async () => (await saved(page)).elements.map((el) => el.type)
@@ -86,7 +85,6 @@ test('pasting drawing source adds editable elements or an SVG image to the curre
 
 test('unrecognized or malformed drawing source stays text', async ({ page }) => {
   await open(page)
-  await blank(page)
   const texts = ['hello', '{"elements":[{}]}', '<svg><rect></svg>', '<div><svg/></div>']
   for (const text of texts) await pasteText(page, text)
   await expect.poll(async () => (await saved(page)).elements.map((el) => el.text)).toEqual(texts)
@@ -94,7 +92,8 @@ test('unrecognized or malformed drawing source stays text', async ({ page }) => 
 
 test('independent boards persist through rename, undo, redo, switching and deletion', async ({ page }) => {
   await open(page)
-  await blank(page)
+  await expect(page.locator('.title')).toHaveText('Untitled')
+  expect((await saved(page)).elements).toEqual([])
   await page.locator('.title').click()
   await button(page, 'Rename').click()
   await page.getByRole('textbox', { name: 'Board name' }).fill('My sketch')
@@ -114,10 +113,16 @@ test('independent boards persist through rename, undo, redo, switching and delet
   await page.reload()
   await expect(page.locator('.title')).toHaveText('My sketch')
   await expect(button(page, 'Zoom level')).toHaveText('110%')
+  await blank(page)
+  expect(await types()).toEqual([])
   await page.locator('.title').click()
-  await button(page, 'Product launch').click()
-  await expect(page.locator('.title')).toHaveText('Product launch')
-  expect((await saved(page)).elements.length).toBeGreaterThan(30)
+  await button(page, 'My sketch').click()
+  await expect(page.locator('.title')).toHaveText('My sketch')
+  expect(await types()).toEqual(['rectangle'])
+  await page.locator('.title').click()
+  await button(page, 'Untitled').click()
+  await expect(page.locator('.title')).toHaveText('Untitled')
+  expect(await types()).toEqual([])
   await page.locator('.title').click()
   await button(page, 'Delete board').click()
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
@@ -136,8 +141,7 @@ test('offline reload, drawing, image import and editable file round trip', async
   })
   await context.setOffline(true)
   await page.reload()
-  await expect(page.locator('.title')).toHaveText('Product launch')
-  await blank(page)
+  await expect(page.locator('.title')).toHaveText('Untitled')
   await stroke(page, 'Draw')
   await button(page, 'Text').click()
   await page.mouse.click(680, 365)
@@ -169,13 +173,14 @@ test('offline SVG and PNG exports contain the drawing', async ({ page, context }
     await navigator.serviceWorker.ready
   })
   await context.setOffline(true)
+  await pasteText(page, await readFile('src/launch.excalidraw', 'utf8'))
   for (const [label, ext] of [
     ['PNG image', 'png'],
     ['SVG drawing', 'svg'],
   ]) {
     await button(page, 'Export').click()
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByText(label).click()])
-    expect(download.suggestedFilename()).toBe('Product launch.' + ext)
+    expect(download.suggestedFilename()).toBe('Untitled.' + ext)
     const data = await readFile(await download.path())
     if (ext === 'svg') {
       expect(data.toString()).toContain('Product launch')
@@ -189,7 +194,6 @@ test('offline SVG and PNG exports contain the drawing', async ({ page, context }
 
 test('image exports support custom and transparent backgrounds without changing the board', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   await button(page, 'Toggle dark mode').click()
   const color = page.getByLabel('Export background color')
@@ -225,7 +229,6 @@ test('image exports support custom and transparent backgrounds without changing 
 
 test('stale tab cannot overwrite edits and can save a separate copy', async ({ page, context }) => {
   await open(page)
-  await blank(page)
   const other = await context.newPage()
   await open(other)
   await stroke(page, 'Ellipse')
@@ -241,15 +244,18 @@ test('stale tab cannot overwrite edits and can save a separate copy', async ({ p
 test('mobile layout, library, clear and undo', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
+  expect((await saved(page)).elements).toEqual([])
   await button(page, 'Library').click()
   await expect(button(page, 'Insert library item').first()).toBeVisible()
-  await button(page, 'Close').click()
+  await button(page, 'Insert library item').first().click()
+  await expect.poll(async () => (await saved(page)).elements.length).toBeGreaterThan(0)
+  const inserted = (await saved(page)).elements
   await button(page, 'Main menu').click()
   await button(page, 'Clear canvas').click()
   await button(page, 'Clear').click()
   await expect.poll(async () => (await saved(page)).elements.length).toBe(0)
   await button(page, 'Undo').click()
-  await expect.poll(async () => (await saved(page)).elements.length).toBeGreaterThan(30)
+  await expect.poll(async () => (await saved(page)).elements).toEqual(inserted)
   await button(page, 'Toggle dark mode').click()
   await expect(page.locator('.workspace')).toHaveClass(/dark/)
   await button(page, 'Toggle dot grid').click()
@@ -258,7 +264,6 @@ test('mobile layout, library, clear and undo', async ({ page }) => {
 
 test('keyboard edits, selection export and deletion survive a quick reload', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Ellipse')
   await page.keyboard.press('Control+d')
   await expect.poll(async () => (await saved(page)).elements.length).toBe(2)
@@ -284,7 +289,6 @@ test('fallback editor offers an export if browser storage is unavailable', async
 
 test('move, resize, rotate and erase are separate undo steps', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   const rect = async () => (await saved(page)).elements[0]
   await button(page, 'Set color to Amber').click()
@@ -311,7 +315,6 @@ test('move, resize, rotate and erase are separate undo steps', async ({ page }) 
 
 test('scrolling saves the final camera only after scrolling stops', async ({ page }) => {
   await open(page)
-  await blank(page)
   const initial = (await saved(page)).camera
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1000))
@@ -326,7 +329,6 @@ test('scrolling saves the final camera only after scrolling stops', async ({ pag
 
 test('camera transforms, reverse arrows and marquee selection survive a reload', async ({ page }) => {
   await open(page)
-  await blank(page)
   await page.keyboard.down('Space')
   await drag(page, 500, 300, 600, 350)
   await page.keyboard.up('Space')
@@ -361,7 +363,6 @@ test('camera transforms, reverse arrows and marquee selection survive a reload',
 
 test('multiline text can be edited in place, searched and restored', async ({ page }) => {
   await open(page)
-  await blank(page)
   await page.keyboard.press('t')
   await page.mouse.click(500, 340)
   await page.keyboard.type('First')
@@ -382,7 +383,6 @@ test('multiline text can be edited in place, searched and restored', async ({ pa
 
 test('library stores a reusable selection and inserts independent copies', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Diamond')
   await button(page, 'Add to library').click()
   await expect(button(page, 'Insert library item').first()).toBeVisible()
@@ -400,7 +400,6 @@ test('library stores a reusable selection and inserts independent copies', async
 
 test('frames carry their contents and straight arrows have draggable endpoints', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   await page.keyboard.press('f')
   await drag(page, 320, 210, 630, 435)
@@ -425,7 +424,6 @@ test('frames carry their contents and straight arrows have draggable endpoints',
 
 test('arrows keep three controls while bending and moving endpoints', async ({ page }) => {
   await open(page)
-  await blank(page)
   await button(page, 'Arrow').click()
   await drag(page, 750, 300, 950, 400)
   const handles = page.locator('[data-handle]')
@@ -450,7 +448,6 @@ test('arrows keep three controls while bending and moving endpoints', async ({ p
 test('pinching zooms around the midpoint without committing a partial stroke', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
-  await blank(page)
   await button(page, 'Draw').click()
   const client = await context.newCDPSession(page)
   const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', xs: number[]) => {
@@ -474,6 +471,9 @@ test('pinching zooms around the midpoint without committing a partial stroke', a
 
 test('invalid file fails without replacing the open board', async ({ page }) => {
   await open(page)
+  await stroke(page, 'Rectangle')
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(1)
+  const before = await saved(page)
   await button(page, 'Main menu').click()
   await chooseFile(
     page,
@@ -487,13 +487,12 @@ test('invalid file fails without replacing the open board', async ({ page }) => 
     ),
   )
   await expect(page.locator('.toast')).toContainText('Could not read')
-  await expect(page.locator('.title')).toHaveText('Product launch')
-  expect((await saved(page)).elements.length).toBeGreaterThan(30)
+  await expect(page.locator('.title')).toHaveText('Untitled')
+  expect(await saved(page)).toEqual(before)
 })
 
 test('arrow attachment area tracks the active endpoint and clears after release or cancel', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   await button(page, 'Arrow').click()
   const area = page.locator('[data-binding-target]')
@@ -523,7 +522,6 @@ test('arrow attachment area tracks the active endpoint and clears after release 
 
 test('diamond attachment preview keeps its screen radius at double zoom', async ({ page }) => {
   await open(page)
-  await blank(page)
   await button(page, 'Diamond').click()
   await drag(page, 480, 360, 640, 440)
   await button(page, 'Zoom level').click()
@@ -540,7 +538,6 @@ test('diamond attachment preview keeps its screen radius at double zoom', async 
 
 test('a connector follows its target and detaches when the target is removed', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   await button(page, 'Arrow').click()
   await drag(page, 800, 320, 555, 320)
@@ -562,7 +559,6 @@ test('a connector follows its target and detaches when the target is removed', a
 
 test('selection export includes only the images in use and preserves the background', async ({ page }) => {
   await open(page)
-  await blank(page)
   await button(page, 'Main menu').click()
   await button(page, 'Set background to #fff9ed').click()
   await chooseFile(page, 'Image', 'local.png', 'image/png', await readFile('public/icon-192.png'))
@@ -578,7 +574,6 @@ test('selection export includes only the images in use and preserves the backgro
 
 test('cancelled gestures leave the drawing and undo history intact', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Diamond')
   await button(page, 'Eraser').click()
   await page.mouse.move(465, 322)
@@ -594,7 +589,6 @@ test('cancelled gestures leave the drawing and undo history intact', async ({ pa
 
 test('move guides preview edges and centers and respect object snapping', async ({ page }) => {
   await open(page)
-  await blank(page)
   await stroke(page, 'Rectangle')
   await button(page, 'Rectangle').click()
   await drag(page, 700, 500, 780, 560)
@@ -657,7 +651,6 @@ test('move guides preview edges and centers and respect object snapping', async 
 
 test('multi-selection aligns edges and centers and distributes unequal shapes in one undo step', async ({ page }) => {
   await open(page)
-  await blank(page)
   await page.keyboard.press('r')
   await drag(page, 380, 200, 460, 260)
   await expect(button(page, 'Align left')).toHaveCount(0)
@@ -704,7 +697,6 @@ test('stroke style icons preserve gaps between dashes and dots', async ({ page }
 
 test('one color pairs stroke and background while fill style stays independent', async ({ page }) => {
   await open(page)
-  await blank(page)
   await button(page, 'Rectangle').click()
   const hatch = button(page, 'Hachure fill')
   await expect(page.locator('.properties .swatches')).toHaveCount(1)

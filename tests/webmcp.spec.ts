@@ -54,7 +54,7 @@ test('WebMCP creates, reads and edits local boards through the editor', async ({
     ],
   })
   await expect(page.locator('.title')).toHaveText('Roadmap')
-  expect((await call(page, 'read_board', { boardId: activeId })).name).toBe('Product launch')
+  expect((await call(page, 'read_board', { boardId: activeId })).name).toBe('Untitled')
   const board = await call(page, 'read_board')
   expect(board.id).toBe(created.id)
   expect(board.elements[0]).toMatchObject({ fontFamily: 6, textAlign: 'center', groupIds: ['step'] })
@@ -78,7 +78,7 @@ test('WebMCP creates, reads and edits local boards through the editor', async ({
   await page.keyboard.press('Control+Shift+z')
   await call(page, 'open_board', { boardId: activeId })
   await page.reload()
-  await expect(page.locator('.title')).toHaveText('Product launch')
+  await expect(page.locator('.title')).toHaveText('Untitled')
   const saved = await call(page, 'read_board', { boardId: board.id })
   expect(saved.elements).toMatchObject([{ text: 'Finish' }, { type: 'rectangle' }])
 })
