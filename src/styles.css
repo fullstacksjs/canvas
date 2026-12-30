@@ -1,0 +1,358 @@
+@font-face {
+  font-family: Inter;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+html, body, #root, .workspace {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body { font: 14px Inter, sans-serif; }
+.workspace {
+  --surface: #fff;
+  --text: #23242d;
+  --muted: #757783;
+  --edge: #e6e6ec;
+  --hover: #f3f3f7;
+  --accent: #6b55db;
+  --highlight: #ebe7ff;
+  --selected: #5a42cf;
+  --shadow: 0 2px 5px #20203209, 0 5px 16px #22264309;
+  --margin: 20px;
+  --bar-y: max(var(--margin), env(safe-area-inset-top));
+  --bar-bottom: max(var(--margin), env(safe-area-inset-bottom));
+  --tool-size: 41px;
+  --panel-height: 43px;
+  --zoom-width: 175px;
+  --props-top: 89px;
+  --dot: #dfe1e8;
+  position: relative;
+  color: var(--text);
+  background: var(--surface);
+  -webkit-tap-highlight-color: transparent;
+}
+.workspace.dark {
+  --surface: #27272c;
+  --text: #f4f4f5;
+  --muted: #b6b6bf;
+  --edge: #414147;
+  --hover: #38383e;
+  --accent: #7763e6;
+  --highlight: #463f68;
+  --selected: #c6bbff;
+  --shadow: 0 2px 10px #0003;
+  --dot: #ffffff22;
+  color-scheme: dark;
+}
+.workspace.dotted .excalidraw canvas.interactive {
+  background-image: radial-gradient(circle, var(--dot) 0.95px, transparent 1.1px);
+  background-size: var(--gap, 22px) var(--gap, 22px);
+  background-position: var(--offset, 0 0);
+}
+.workspace.dotted.light .excalidraw canvas.interactive { mix-blend-mode: darken; }
+.controls, .warning, dialog {
+  font-family: Inter, sans-serif;
+  color: var(--text);
+  user-select: none;
+}
+.controls button, dialog button, .warning button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border-radius: 8px;
+  background: transparent;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color 100ms, color 100ms;
+}
+.controls button:focus-visible, dialog button:focus-visible, .warning button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.controls button:hover, dialog button:hover { background-color: var(--hover); }
+.controls button:disabled { opacity: 0.46; cursor: default; }
+.controls svg, dialog svg { stroke-width: 1.9; flex-shrink: 0; }
+.panel, .controls button.panel, .workspace .excalidraw .undo-redo-buttons,
+.workspace .excalidraw .selected-shape-actions > .Island {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow);
+  border-radius: 12px;
+}
+.controls button.panel:hover, .controls button.panel[aria-expanded=true] { background: var(--hover); }
+.controls button.primary, dialog button.primary {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 11px;
+  box-shadow: 0 1px 2px #27166f26, inset 0 1px 2px #ffffff1a;
+}
+.controls button.primary:hover, dialog button.primary:hover { background: #5d47ce; }
+.document, .actions, .tool-dock, .zoom, .settings, .warning, .exit-mode {
+  position: absolute;
+  z-index: 6;
+}
+.document, .actions, .tool-dock { top: var(--bar-y); }
+.document, .actions, .settings { display: flex; align-items: center; gap: 10px; }
+.document { left: var(--margin); gap: 14px; }
+.document:has(.popover), .actions:has(.popover), .tool-dock:has(.popover), .zoom:has(.popover) { z-index: 9; }
+.hamburger, .settings button.help { height: var(--panel-height); width: var(--panel-height); }
+.board-heading { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.board-heading::before {
+  position: absolute;
+  inset: -5px -5px -5px calc(var(--panel-height) + 10px);
+  z-index: -1;
+  content: '';
+  background: var(--surface);
+  box-shadow: 0 0 12px 4px var(--surface);
+  opacity: .8;
+}
+.dark .board-heading::before { background: #121212; box-shadow: 0 0 12px 4px #121212; }
+.document .title {
+  font-weight: 620;
+  font-size: 15px;
+  letter-spacing: -0.035em;
+  gap: 7px;
+  padding: 1px 4px;
+  margin: -1px -4px;
+  border-radius: 5px;
+}
+.title span { max-width: min(15vw, calc(50vw - 383px)); overflow: hidden; text-overflow: ellipsis; }
+.title svg { color: var(--muted); }
+.status { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+.status svg { color: #26996b; stroke-width: 2.2; }
+.status.error, .status.error svg, .controls .danger { color: #d04550; }
+.status svg.spinner { animation: spin 1s linear infinite; color: var(--muted); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.actions { right: var(--margin); }
+.actions button.library, .actions button.export {
+  height: var(--panel-height);
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 540;
+  letter-spacing: -0.02em;
+}
+.actions button.export { padding: 0 18px; }
+.actions button.library[aria-pressed=true] { color: var(--selected); background: var(--highlight); }
+.tool-dock { left: 50%; transform: translateX(-50%); }
+.tools { padding: 6px; gap: 3px; border-radius: 15px; }
+.tools .tool {
+  position: relative;
+  width: var(--tool-size);
+  height: var(--tool-size);
+  flex-shrink: 0;
+  border-radius: 9px;
+}
+.tools .tool[aria-pressed=true] { background: var(--highlight); color: var(--selected); }
+.tools .tool svg { stroke-width: 1.8; }
+.tools .tool.selection svg { stroke-width: 1.65; }
+.tools .line svg { width: 16px; height: 16px; stroke-width: 2.45; }
+.tools .tool small {
+  position: absolute;
+  bottom: 1px;
+  right: 3px;
+  font-size: 9px;
+  line-height: 12px;
+  color: var(--muted);
+  font-weight: 450;
+}
+.tools .tool[aria-pressed=true] small, .check, .lock-indicator { color: var(--selected); }
+.lock-indicator { position: absolute; right: 1px; bottom: 2px; }
+.divider { width: 1px; height: 23px; margin: 0 4px; background: var(--edge); flex: none; }
+
+.zoom { left: var(--margin); bottom: var(--bar-bottom); height: var(--panel-height); width: var(--zoom-width); justify-content: space-evenly; padding: 4px; }
+.zoom > button, .settings .panel > button { width: 33px; height: 33px; }
+.zoom > button svg, .settings svg { width: 18px; height: 18px; }
+.zoom .percentage { width: 51px; font-size: 13px; font-weight: 560; letter-spacing: -0.02em; }
+.zoom .divider { height: 20px; }
+.settings { right: var(--margin); bottom: var(--bar-bottom); }
+.settings > div.panel { height: var(--panel-height); gap: 3px; padding: 4px; }
+.settings button[aria-pressed=true] { color: var(--selected); background: var(--highlight); }
+.settings .help svg { width: 20px; height: 20px; }
+
+.popover {
+  display: block;
+  width: 240px;
+  position: absolute;
+  top: calc(100% + 10px);
+  max-height: calc(100dvh - 90px);
+  padding: 6px;
+  overflow: auto;
+  box-shadow: 0 2px 5px #2320390b, 0 8px 32px #23203914;
+  z-index: 10;
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+.main-menu, .boards { left: 0; }
+.boards { width: 266px; }
+.board-list { max-height: 35dvh; overflow-y: auto; }
+.popover .caption { color: var(--muted); padding: 8px 11px; font-size: 12px; font-weight: 550; }
+.export-menu, .more-tools { right: 0; }
+.more-tools { width: 208px; }
+.zoom-menu { top: auto; bottom: calc(100% + 10px); left: -1px; width: 166px; }
+.popover .item, .popover label, .swatch-heading {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  height: 36px;
+  gap: 11px;
+  font-size: 13px;
+  font-weight: 450;
+  width: 100%;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 7px;
+}
+.popover .item span { flex: 1; text-align: left; text-overflow: ellipsis; overflow: hidden; }
+.popover hr { height: 1px; background: var(--edge); border: 0; margin: 5px 3px; }
+.popover kbd { font: 11.5px Inter, sans-serif; color: var(--muted); }
+.popover label { cursor: pointer; }
+.popover label:hover { background: var(--hover); }
+.popover input { accent-color: var(--accent); height: 15px; width: 15px; margin: 0; }
+.swatches { display: flex; justify-content: space-between; padding: 3px 10px 9px; }
+.swatches button { border: 1px solid #0002; width: 27px; height: 27px; color: #383344; border-radius: 7px; }
+.swatches button:hover { outline: 1px solid var(--selected); }
+
+dialog {
+  width: min(380px, 90vw);
+  background: var(--surface);
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 12px 60px #10102723;
+  padding: 0;
+}
+dialog::backdrop { background: #15163745; }
+dialog form { padding: 22px; }
+.dialog-heading, .dialog-buttons { display: flex; align-items: center; gap: 8px; }
+.dialog-heading { justify-content: space-between; margin-bottom: 20px; }
+.dialog-heading h2 { font-size: 17px; font-weight: 620; margin: 0; letter-spacing: -0.03em; }
+.dialog-heading button { width: 28px; height: 28px; }
+.dialog-buttons { margin-top: 23px; justify-content: flex-end; }
+.dialog-buttons button { padding: 9px 16px; font-size: 13px; font-weight: 520; }
+.dialog-buttons .primary.destructive { background: #ce3844; }
+dialog p { line-height: 1.6; overflow-wrap: anywhere; }
+dialog input {
+  width: 100%; padding: 10px 12px; border-radius: 8px; font: inherit;
+  outline: 2px solid var(--highlight); border: 1px solid var(--accent);
+  box-sizing: border-box; background: var(--surface); color: var(--text);
+}
+.warning, .exit-mode { bottom: 76px; left: 50%; transform: translateX(-50%); padding: 12px; gap: 10px; font-size: 13px; }
+.warning button { font-weight: 600; color: var(--selected); }
+.controls button.exit-mode { padding: 9px 15px; }
+.loading { position: absolute; inset: 0; z-index: 100; cursor: progress; }
+
+/* Leave editing panels, dialogs, keyboard handling and undo history with Excalidraw. */
+.workspace .excalidraw { --ui-font: Inter, sans-serif; --color-primary: var(--selected); }
+.workspace .excalidraw :is(.shapes-section, .main-menu-trigger, .default-sidebar-trigger,
+  .zoom-actions, .layer-ui__wrapper__footer-right, .App-top-bar, .welcome-screen-center) { display: none; }
+.workspace .excalidraw .App-menu_top__left { position: absolute; top: calc(var(--props-top) - 16px); left: calc(var(--margin) - 16px); gap: 0; }
+.workspace .excalidraw .selected-shape-actions > .Island { max-height: calc(100dvh - var(--props-top) - 82px) !important; display: block; }
+.workspace .excalidraw .sidebar { z-index: 12; }
+.workspace .excalidraw .undo-redo-buttons {
+  --lg-icon-size: 25px;
+  position: fixed;
+  bottom: var(--bar-bottom);
+  left: calc(var(--margin) + var(--zoom-width) + 10px);
+  height: var(--panel-height);
+  padding: 4px;
+  margin: 0;
+  gap: 3px;
+}
+.workspace .excalidraw .undo-redo-buttons button {
+  height: 33px !important; width: 33px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--text);
+  border-radius: 8px !important;
+}
+.workspace .excalidraw .undo-redo-buttons button:not(:disabled):hover { background: var(--hover) !important; }
+.workspace .excalidraw .undo-redo-buttons button:disabled { opacity: .52; }
+.workspace .excalidraw .undo-redo-buttons .ToolIcon__icon { background: transparent !important; color: inherit; }
+.workspace .excalidraw .undo-redo-buttons .ToolIcon__icon svg,
+.workspace .excalidraw .App-toolbar-content button[data-testid] svg {
+  width: 26px; height: 26px; color: var(--text);
+}
+.workspace .excalidraw .undo-redo-buttons svg path { stroke-width: 1.4; }
+
+@media (max-width: 1130px) {
+  .workspace { --margin: 15px; --tool-size: 37px; }
+  .actions button.export, .actions button.library { padding: 0 12px; }
+  .title span { max-width: calc(50vw - 366px); }
+}
+@media (max-width: 1030px) {
+  .tool-dock { top: calc(var(--bar-y) + 60px); }
+  .title span { max-width: 38vw; }
+  .workspace { --props-top: 140px; }
+  .more-tools { max-height: calc(100dvh - 160px); }
+}
+.workspace:has(.App-toolbar-content > .ToolIcon_type_button--show) :is(.zoom, .settings) {
+  bottom: calc(var(--bar-bottom) + 59px);
+}
+.workspace .excalidraw--mobile .App-toolbar-content { justify-content: space-around; }
+.workspace .excalidraw--mobile .App-bottom-bar > .Island { border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
+.workspace .App-bottom-bar > .Island:not(:has(.App-toolbar-content > .ToolIcon_type_button--show)) {
+  position: fixed;
+  left: calc(var(--margin) + var(--zoom-width) + 9px);
+  bottom: var(--bar-bottom);
+  height: var(--panel-height);
+  min-width: 0;
+  width: auto;
+  justify-content: center;
+  padding: 2px !important;
+}
+.workspace .App-toolbar-content button[data-testid]:disabled { opacity: .52; }
+.workspace:has(.App-mobile-menu) :is(.zoom, .settings) { display: none; }
+@media (max-width: 580px) {
+  .workspace { --margin: 12px; --tool-size: 36px; --panel-height: 40px; --zoom-width: 157px; }
+  .actions, .document, .settings { gap: 7px; }
+  .document { gap: 10px; }
+  .actions button.export, .actions button.library { padding: 0 11px; }
+  .actions button.library span { display: none; }
+  .document .title { font-size: 14px; }
+  .title span { max-width: calc(100vw - 241px); }
+  .status { font-size: 11px; }
+  .tool-dock { width: calc(100% - 24px); top: calc(var(--bar-y) + 52px); }
+  .tools { overflow-x: auto; scrollbar-width: none; padding: 4px; gap: 1px; justify-content: space-between; }
+  .tools .tool { width: auto; min-width: 30px; flex: 1 1 36px; }
+  .tools .tool small { display: none; }
+  .tools .tool svg { width: 19px; height: 19px; }
+  .tools .line svg { width: 15px; height: 15px; }
+  .tools .divider { margin: 0 3px; }
+  .settings > div.panel { padding: 2px; }
+  .zoom .percentage { font-size: 12px; }
+  .warning { width: 95vw; }
+  .settings .help.panel { display: none; }
+}
+@media (max-width: 374px) {
+  .workspace { --zoom-width: 124px; }
+  .zoom > i, .zoom > button[aria-label="Zoom to fit"] { display: none; }
+}
+@media (max-width: 365px) {
+  .actions button.export span { display: none; }
+  .title span { max-width: calc(100vw - 184px); }
+  .settings > div.panel { gap: 0; }
+}
+@media (max-height: 520px) {
+  .workspace { --margin: 8px; --props-top: 68px; --tool-size: 34px; }
+  .tool-dock { top: var(--bar-y); }
+  .document .title, .document .status, .board-heading::before, .actions button span, .actions button.library { display: none; }
+  .tools .tool small { display: none; }
+  .tool-dock { max-width: calc(100vw - 130px); }
+  .tools { overflow-x: auto; scrollbar-width: none; }
+  .actions button.export { padding: 0 10px; }
+  .workspace:has(.App-toolbar-content > .ToolIcon_type_button--show) :is(.zoom, .settings) { display: none; }
+}
