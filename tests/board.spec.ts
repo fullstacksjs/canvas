@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import type { Scene } from '../src/boards'
+import type { Scene } from '../src/model'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 async function open(page: Page) {
@@ -14,11 +14,27 @@ async function blank(page: Page) {
 }
 async function stroke(page: Page, tool: string) {
   await button(page, tool).click()
-  await page.mouse.move(380, 260)
+  await drag(page, 380, 260, 550, 384)
+}
+async function drag(page: Page, x: number, y: number, toX: number, toY: number) {
+  await page.mouse.move(x, y)
   await page.mouse.down()
-  await page.mouse.move(550, 384, { steps: 8 })
+  await page.mouse.move(toX, toY, { steps: 8 })
   await page.mouse.up()
 }
+
+async function chooseFile(page: Page, action: string, name: string, mimeType: string, buffer: Buffer) {
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), button(page, action).click()])
+  await picker.setFiles({ name, mimeType, buffer })
+}
+
+async function editableFile(page: Page, selection = false) {
+  await button(page, 'Export').click()
+  if (selection) await page.getByLabel('Selection only').check()
+  const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'Editable file').click()])
+  return readFile(await file.path())
+}
+
 async function saved(page: Page): Promise<Scene> {
   return page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
@@ -53,11 +69,11 @@ test('independent boards persist through rename, undo, redo, switching and delet
   await button(page, 'Redo').click()
   await expect.poll(types).toEqual(['rectangle'])
   await button(page, 'Zoom in').click()
-  await expect(page.locator('.percentage')).toHaveText('110%')
+  await expect(button(page, 'Zoom level')).toHaveText('110%')
   await expect.poll(async () => (await saved(page)).camera?.zoom).toBe(1.1)
   await page.reload()
   await expect(page.locator('.title')).toHaveText('My sketch')
-  await expect(page.locator('.percentage')).toHaveText('110%')
+  await expect(button(page, 'Zoom level')).toHaveText('110%')
   await page.locator('.title').click()
   await button(page, 'Product launch').click()
   await expect(page.locator('.title')).toHaveText('Product launch')
@@ -70,10 +86,6 @@ test('independent boards persist through rename, undo, redo, switching and delet
 })
 
 test('offline reload, drawing, image import and editable file round trip', async ({ page, context }) => {
-  // Playwright can operate the browser's file input, not the native OS picker.
-  await page.addInitScript(() => {
-    Reflect.deleteProperty(window, 'showOpenFilePicker')
-  })
   const remote: string[] = []
   page.on('request', (r) => {
     if (/^https?:/.test(r.url()) && !r.url().startsWith('http://127.0.0.1:4174/')) remote.push(r.url())
@@ -92,21 +104,11 @@ test('offline reload, drawing, image import and editable file round trip', async
   await page.keyboard.type('Offline sketch')
   await page.keyboard.press('Escape')
   await expect.poll(async () => (await saved(page)).elements.length).toBe(2)
-  const [file] = await Promise.all([page.waitForEvent('filechooser'), button(page, 'Image').click()])
-  await file.setFiles({
-    name: 'local.png',
-    mimeType: 'image/png',
-    buffer: await page.screenshot({ clip: { x: 300, y: 200, width: 300, height: 240 } }),
-  })
+  await chooseFile(page, 'Image', 'local.png', 'image/png', await readFile('public/icon-192.png'))
   await expect.poll(async () => Object.keys((await saved(page)).files).length).toBe(1)
   await page.reload()
   await expect(page.locator('.title')).toHaveText('Untitled')
-  await button(page, 'Export').click()
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByText('Editable file').click(),
-  ])
-  const content = await readFile(await download.path())
+  const content = await editableFile(page)
   expect(JSON.parse(content.toString()).elements).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ type: 'text', text: 'Offline sketch' }),
@@ -114,11 +116,8 @@ test('offline reload, drawing, image import and editable file round trip', async
       expect.objectContaining({ type: 'image' }),
     ]),
   )
-  await page.locator('input[accept^=".excalidraw,"]').setInputFiles({
-    name: 'Restored.excalidraw',
-    mimeType: 'application/json',
-    buffer: content,
-  })
+  await button(page, 'Main menu').click()
+  await chooseFile(page, 'Import file', 'Restored.excalidraw', 'application/json', content)
   await expect(page.locator('.title')).toHaveText('Restored')
   expect(Object.keys((await saved(page)).files)).toHaveLength(1)
   expect(remote).toEqual([])
@@ -167,8 +166,8 @@ test('mobile layout, library, clear and undo', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
   await button(page, 'Library').click()
-  await expect(page.locator('.library-unit__dragger').first()).toBeVisible()
-  await page.locator('.sidebar__close').click()
+  await expect(button(page, 'Insert library item').first()).toBeVisible()
+  await button(page, 'Close').click()
   await button(page, 'Main menu').click()
   await button(page, 'Clear canvas').click()
   await button(page, 'Clear').click()
@@ -187,10 +186,7 @@ test('keyboard edits, selection export and deletion survive a quick reload', asy
   await stroke(page, 'Ellipse')
   await page.keyboard.press('Control+d')
   await expect.poll(async () => (await saved(page)).elements.length).toBe(2)
-  await button(page, 'Export').click()
-  await page.getByLabel('Selection only').check()
-  const [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Editable file').click()])
-  const content = JSON.parse(await readFile(await file.path(), 'utf8'))
+  const content = JSON.parse((await editableFile(page, true)).toString())
   expect(content.elements).toHaveLength(1)
   await page.keyboard.press('Delete')
   await page.reload()
@@ -208,4 +204,227 @@ test('fallback editor offers an export if browser storage is unavailable', async
   const [file] = await Promise.all([page.waitForEvent('download'), button(page, 'Export file').click()])
   const content = JSON.parse(await readFile(await file.path(), 'utf8'))
   expect(content.elements[0].type).toBe('diamond')
+})
+
+test('move, resize, rotate and erase are separate undo steps', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Rectangle')
+  const rect = async () => (await saved(page)).elements[0]
+  await button(page, 'Set fill to #ffec99').click()
+  await expect.poll(async () => (await rect()).backgroundColor).toBe('#ffec99')
+  await drag(page, 450, 320, 530, 360)
+  await expect.poll(rect).toMatchObject({ x: -180, y: -100 })
+  const grip = await page.locator('[data-handle="se"]').boundingBox()
+  await drag(page, grip!.x + 4, grip!.y + 4, grip!.x + 54, grip!.y + 24)
+  await expect.poll(async () => (await rect()).width).toBe(220)
+  const rotate = await page.locator('[data-handle="rotate"]').boundingBox()
+  await drag(page, rotate!.x + 5, rotate!.y + 5, 740, 372)
+  await expect.poll(async () => (await rect()).angle).toBeCloseTo(Math.PI / 2, 1)
+  await button(page, 'Eraser').click()
+  await page.mouse.click(570, 372)
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(0)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await rect()).angle).toBeCloseTo(Math.PI / 2, 1)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await rect()).angle).toBe(0)
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await rect()).width).toBe(170)
+})
+
+test('camera transforms, reverse arrows and marquee selection survive a reload', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await page.keyboard.down('Space')
+  await drag(page, 500, 300, 600, 350)
+  await page.keyboard.up('Space')
+  await expect.poll(async () => (await saved(page)).camera).toEqual({ x: -100, y: -50, zoom: 1 })
+  await button(page, 'Zoom level').click()
+  await button(page, '200%').click()
+  await button(page, 'Arrow').click()
+  await drag(page, 740, 550, 540, 350)
+  await expect
+    .poll(async () => (await saved(page)).elements[0])
+    .toMatchObject({
+      type: 'arrow',
+      x: -50,
+      y: 25,
+      points: [
+        [0, 0],
+        [-100, -100],
+      ],
+      endArrowhead: 'arrow',
+    })
+  await stroke(page, 'Ellipse')
+  await page.reload()
+  await expect(button(page, 'Zoom level')).toHaveText('200%')
+  await drag(page, 320, 200, 810, 610)
+  await button(page, 'Group').click()
+  await expect(button(page, 'Ungroup')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.mouse.click(450, 320)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(0)
+})
+
+test('multiline text can be edited in place, searched and restored', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await page.keyboard.press('t')
+  await page.mouse.click(500, 340)
+  await page.keyboard.type('First')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Second')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await saved(page)).elements[0]?.text).toBe('First\nSecond')
+  await page.mouse.dblclick(510, 350)
+  await page.getByLabel('Edit text').fill('Revised')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await saved(page)).elements.map((el) => el.text)).toEqual(['Revised'])
+  await page.keyboard.press('Control+f')
+  await page.getByLabel('Search text').fill('rev')
+  await button(page, 'Revised').click()
+  await button(page, 'Undo').click()
+  await expect.poll(async () => (await saved(page)).elements[0].text).toBe('First\nSecond')
+})
+
+test('library stores a reusable selection and inserts independent copies', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Diamond')
+  await button(page, 'Add to library').click()
+  await expect(button(page, 'Insert library item').first()).toBeVisible()
+  await page.reload()
+  await button(page, 'Library').click()
+  await button(page, 'Insert library item').first().click()
+  await expect
+    .poll(async () => (await saved(page)).elements.map((el) => el.type))
+    .toEqual(['diamond', 'diamond'])
+  const [original, copy] = (await saved(page)).elements
+  expect(original.id).not.toBe(copy.id)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await saved(page)).elements.map((el) => el.id)).toEqual([original.id])
+})
+
+test('frames carry their contents and straight arrows have draggable endpoints', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Rectangle')
+  await page.keyboard.press('f')
+  await drag(page, 320, 210, 630, 435)
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(2)
+  const [box, frame] = (await saved(page)).elements
+  expect(box.frameId).toBe(frame.id)
+  await page.keyboard.press('Escape')
+  await drag(page, 320, 300, 420, 340)
+  await expect
+    .poll(async () => (await saved(page)).elements.map((el) => el.x))
+    .toEqual([box.x + 100, frame.x + 100])
+  await button(page, 'Arrow').click()
+  await drag(page, 750, 300, 950, 300)
+  await drag(page, 950, 300, 950, 400)
+  await expect
+    .poll(async () => (await saved(page)).elements[2]?.points)
+    .toEqual([
+      [0, 0],
+      [200, 100],
+    ])
+})
+
+test('pinching zooms around the midpoint without committing a partial stroke', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await blank(page)
+  await button(page, 'Draw').click()
+  const client = await context.newCDPSession(page)
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', xs: number[]) => {
+    await client.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: xs.map((x, id) => ({ x, y: 422, id })),
+    })
+  }
+  await touch('touchStart', [145])
+  await touch('touchStart', [145, 245])
+  await touch('touchMove', [95, 295])
+  await touch('touchEnd', [])
+  await expect(button(page, 'Zoom level')).toHaveText('200%')
+  await expect.poll(async () => (await saved(page)).camera?.zoom).toBe(2)
+  expect((await saved(page)).elements).toEqual([])
+  await touch('touchStart', [100])
+  await touch('touchMove', [220])
+  await touch('touchEnd', [])
+  await expect.poll(async () => (await saved(page)).elements[0]?.type).toBe('freedraw')
+})
+
+test('invalid file fails without replacing the open board', async ({ page }) => {
+  await open(page)
+  await button(page, 'Main menu').click()
+  await chooseFile(
+    page,
+    'Import file',
+    'broken.excalidraw',
+    'application/json',
+    Buffer.from(
+      JSON.stringify({
+        elements: [{ id: 'a', type: 'line', x: 0, y: 0, width: 1, height: 1, points: 'invalid' }],
+      }),
+    ),
+  )
+  await expect(page.locator('.toast')).toContainText('Could not read')
+  await expect(page.locator('.title')).toHaveText('Product launch')
+  expect((await saved(page)).elements.length).toBeGreaterThan(30)
+})
+
+test('a connector follows its target and detaches when the target is removed', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Rectangle')
+  await button(page, 'Arrow').click()
+  await drag(page, 800, 320, 555, 320)
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(2)
+  const [rect, arrow] = (await saved(page)).elements
+  expect(arrow.endBinding?.elementId).toBe(rect.id)
+  await drag(page, 450, 310, 500, 330)
+  await expect
+    .poll(async () => (await saved(page)).elements[1].points)
+    .toEqual([
+      [0, 0],
+      [-195, 20],
+    ])
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await saved(page)).elements[0].endBinding).toBeNull()
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await saved(page)).elements[1]?.endBinding?.elementId).toBe(rect.id)
+})
+
+test('selection export includes only the images in use and preserves the background', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await button(page, 'Main menu').click()
+  await button(page, 'Set background to #fff9ed').click()
+  await chooseFile(page, 'Image', 'local.png', 'image/png', await readFile('public/icon-192.png'))
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(1)
+  await stroke(page, 'Rectangle')
+  const selection = JSON.parse((await editableFile(page, true)).toString())
+  expect(selection.files).toEqual({})
+  expect(selection.appState.viewBackgroundColor).toBe('#fff9ed')
+  await button(page, 'Undo').click()
+  await expect.poll(async () => (await saved(page)).elements.length).toBe(1)
+  expect(Object.keys((await saved(page)).files)).toHaveLength(1)
+})
+
+test('cancelled gestures leave the drawing and undo history intact', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Diamond')
+  await button(page, 'Eraser').click()
+  await page.mouse.move(465, 322)
+  await page.mouse.down()
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await button(page, 'Zoom in').click()
+  await page.mouse.click(448, 314)
+  await expect(button(page, 'Delete selection')).toBeVisible()
+  await button(page, 'Undo').click()
+  await expect.poll(async () => (await saved(page)).elements).toEqual([])
 })

@@ -3,5 +3,4 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
-public/fonts/
 .DS_Store

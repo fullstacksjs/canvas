@@ -1,0 +1,387 @@
+import {
+  Hand,
+  MousePointer2,
+  Square,
+  Diamond,
+  Circle,
+  MoveUpRight,
+  Slash,
+  Pencil,
+  Type,
+  Image,
+  Eraser,
+  Shapes,
+  LockKeyholeOpen,
+  LockKeyhole,
+  Frame,
+  Pointer,
+  Scan,
+  Plus,
+  Minus,
+  Moon,
+  Sun,
+  Grid2X2,
+  CircleHelp,
+  Magnet,
+  Undo2,
+  Redo2,
+  Trash2,
+  Copy,
+  Group,
+  Ungroup,
+  BringToFront,
+  SendToBack,
+  X,
+  BookPlus,
+  type IconNode,
+} from 'lucide'
+import type { Editor } from './editor'
+import { edit, fitCamera, uniqueId, type Tool } from './model'
+import { measureText } from './render'
+import { button, dialog, div, fileInput, icon, item, node, Popup, swatches } from './ui'
+
+const tools: [Tool, IconNode, string, string, string?][] = [
+  ['hand', Hand, 'Hand', 'H'],
+  ['selection', MousePointer2, 'Select', '1', 'v'],
+  ['rectangle', Square, 'Rectangle', '2', 'r'],
+  ['diamond', Diamond, 'Diamond', '3', 'd'],
+  ['ellipse', Circle, 'Ellipse', '4', 'o'],
+  ['arrow', MoveUpRight, 'Arrow', '5', 'a'],
+  ['line', Slash, 'Line', '6', 'l'],
+  ['freedraw', Pencil, 'Draw', '7', 'p'],
+  ['text', Type, 'Text', '8', 't'],
+  ['image', Image, 'Image', '9'],
+  ['eraser', Eraser, 'Eraser', '0', 'e'],
+]
+const extras: typeof tools = [
+  ['frame', Frame, 'Frame', 'F'],
+  ['laser', Pointer, 'Laser pointer', 'K'],
+]
+
+const shortcuts = new Map<string, Tool>()
+for (const [tool, , , key, alias] of [...tools, ...extras]) {
+  shortcuts.set(key.toLowerCase(), tool)
+  if (alias) shortcuts.set(alias, tool)
+}
+
+export function help(host: HTMLElement) {
+  const { modal, form } = dialog(host, 'Keyboard shortcuts')
+  for (const [label, key] of [
+    ['Select / Hand', 'V / H'],
+    ['Rectangle / Diamond / Ellipse', 'R / D / O'],
+    ['Arrow / Line', 'A / L'],
+    ['Draw / Text / Image / Eraser', 'P / T / 9 / E'],
+    ['Frame / Laser pointer', 'F / K'],
+    ['Pan', 'Space + drag'],
+    ['Zoom', 'Ctrl + scroll'],
+    ['Constrain proportions', 'Shift + drag'],
+    ['Undo / Redo', 'Ctrl Z / Ctrl Shift Z'],
+    ['Duplicate', 'Ctrl D'],
+    ['Group / Ungroup', 'Ctrl G / Ctrl Shift G'],
+    ['Find on canvas', 'Ctrl F'],
+    ['Fit drawing', 'Shift 1'],
+    ['Zen mode', 'Alt Z'],
+    ['View only', 'Alt R'],
+    ['Import / Save / Export', 'Ctrl O / S / Shift S'],
+  ])
+    form.append(div('shortcut', label, node('kbd', '', key)))
+  form.append(node('p', '', 'Use ⌘ in place of Ctrl on Mac.'))
+  modal.showModal()
+}
+
+function group(editor: Editor, remove: boolean) {
+  const id = uniqueId()
+  editor.updateSelection((el) =>
+    edit(el, { groupIds: remove ? el.groupIds.slice(0, -1) : [...el.groupIds, id] }),
+  )
+}
+
+function properties(editor: Editor, addToLibrary: () => void) {
+  const selected = editor.selected
+  const first = selected[0]
+  const style = first ?? editor.style
+  const panel = div('panel properties')
+  const type = first?.type ?? editor.tool
+  if (type !== 'image') {
+    panel.append(
+      'Stroke',
+      swatches(
+        ['#22232a', '#e03131', '#2f9e44', '#1971c2', '#f08c00', '#7950f2'],
+        style.strokeColor,
+        'Set stroke to',
+        (strokeColor) => editor.setStyle({ strokeColor }),
+      ),
+    )
+    if (['rectangle', 'ellipse', 'diamond', 'line'].includes(type)) {
+      panel.append(
+        'Fill',
+        swatches(
+          ['transparent', '#ffc9c9', '#b2f2d5', '#b7dcff', '#ffec99', '#d9c8ff'],
+          style.backgroundColor,
+          'Set fill to',
+          (backgroundColor) => editor.setStyle({ backgroundColor }),
+        ),
+      )
+    }
+    const choices = div('choices')
+    if (type === 'text') {
+      for (const size of [16, 22, 28, 36]) {
+        const control = button(String(size), null, () => {
+          editor.fontSize = size
+          editor.updateSelection((el) =>
+            el.type === 'text'
+              ? edit(el, { fontSize: size, ...measureText({ ...el, fontSize: size }, el.text ?? '') })
+              : el,
+          )
+        })
+        control.ariaPressed = String((first?.fontSize ?? editor.fontSize) === size)
+        choices.append(control)
+      }
+      panel.append('Font size', choices)
+    } else {
+      for (const width of [1, 2, 4, 8]) {
+        const control = button('Stroke width ' + width, null, () => editor.setStyle({ strokeWidth: width }))
+        const line = node('i')
+        line.style.height = width + 'px'
+        control.replaceChildren(line)
+        control.ariaPressed = String(style.strokeWidth === width)
+        choices.append(control)
+      }
+      panel.append('Stroke width', choices)
+      const patterns = div('choices')
+      for (const strokeStyle of ['solid', 'dashed', 'dotted']) {
+        const control = button(strokeStyle, null, () => editor.setStyle({ strokeStyle }))
+        const line = node('i')
+        line.style.borderTop = '2px ' + strokeStyle
+        control.replaceChildren(line)
+        control.ariaPressed = String(style.strokeStyle === strokeStyle)
+        patterns.append(control)
+      }
+      panel.append('Stroke style', patterns)
+    }
+  }
+  if (first) {
+    const actions = div(
+      'choices',
+      button('Send to back', SendToBack, () => order(false)),
+      button('Bring to front', BringToFront, () => order(true)),
+      button('Duplicate selection', Copy, () => editor.insert()),
+      button('Add to library', BookPlus, addToLibrary),
+      button('Delete selection', Trash2, () => editor.remove()),
+    )
+    if (selected.length > 1) {
+      const grouped =
+        !!first.groupIds.length && selected.every((el) => el.groupIds.at(-1) === first.groupIds.at(-1))
+      actions.prepend(
+        button(grouped ? 'Ungroup' : 'Group', grouped ? Ungroup : Group, () => group(editor, grouped)),
+      )
+    }
+    panel.append('Actions', actions)
+  }
+  function order(front: boolean) {
+    const rest = editor.drawing.elements.filter((el) => !editor.selection.has(el.id))
+    editor.commit({ elements: front ? [...rest, ...selected] : [...selected, ...rest] }, editor.selection)
+  }
+  return panel
+}
+
+export function toolbar(
+  editor: Editor,
+  controls: HTMLElement,
+  popup: Popup,
+  preference: (name: string, value: string) => void,
+  addToLibrary: () => void,
+  find: () => void,
+) {
+  const { host, signal } = editor
+  const images = fileInput('image/*', (file) => editor.image(file))
+  const activate = (tool: Tool) => {
+    popup.close()
+    if (tool === 'image') images.click()
+    else editor.activate(tool)
+  }
+  const bar = div('panel tools')
+  bar.role = 'toolbar'
+  bar.ariaLabel = 'Drawing tools'
+  const dock = div('tool-dock', bar)
+  const controlsByTool = tools.map(([tool, symbol, label, key]) => {
+    const control = button(label, symbol, () => activate(tool), 'tool ' + tool, 20)
+    control.title = label + ' (' + key + ')'
+    if (tool === 'selection') control.firstElementChild!.setAttribute('fill', 'currentColor')
+    if (tool !== 'hand') {
+      const small = node('small', '', key)
+      small.ariaHidden = 'true'
+      control.append(small)
+    }
+    bar.append(control)
+    return { tool, control }
+  })
+  const more = button(
+    'More tools',
+    Shapes,
+    () =>
+      popup.toggle(more, 'more-tools', (menu) => {
+        for (const [tool, symbol, label, hint] of [
+          ...tools.filter((_, i) => controlsByTool[i].control.hidden),
+          ...extras,
+        ]) {
+          menu.append(item(label, symbol, () => activate(tool), { hint, active: editor.tool === tool }))
+        }
+        menu.append(
+          node('hr'),
+          item(
+            'Keep tool active',
+            editor.locked ? LockKeyhole : LockKeyholeOpen,
+            () => {
+              editor.locked = !editor.locked
+              refresh()
+            },
+            { active: editor.locked },
+          ),
+          item(
+            'Snap to objects',
+            Magnet,
+            () => {
+              editor.snap = !editor.snap
+            },
+            { active: editor.snap },
+          ),
+        )
+      }),
+    'tool more',
+    21,
+  )
+  const lock = icon(LockKeyhole, 11)
+  lock.classList.add('lock-indicator')
+  bar.append(node('i', 'divider'), more)
+
+  const fit = () => editor.moveCamera(fitCamera(editor.drawing.elements))
+  const out = button('Zoom out', Minus, () => editor.zoomTo(editor.camera.zoom - 0.1))
+  const zoomIn = button('Zoom in', Plus, () => editor.zoomTo(editor.camera.zoom + 0.1))
+  const percent = button(
+    'Zoom level',
+    null,
+    () =>
+      popup.toggle(percent, 'zoom-menu', (menu) => {
+        menu.append(item('Zoom to fit', Scan, fit), node('hr'))
+        for (const value of [0.25, 0.5, 0.75, 1, 1.5, 2, 4]) {
+          menu.append(
+            item(value * 100 + '%', null, () => editor.zoomTo(value), {
+              active: editor.camera.zoom === value,
+            }),
+          )
+        }
+      }),
+    'percentage',
+  )
+  const zoom = div('panel zoom', out, percent, zoomIn, node('i', 'divider'), button('Zoom to fit', Scan, fit))
+  const undo = button('Undo', Undo2, () => editor.history())
+  const redo = button('Redo', Redo2, () => editor.history(true))
+  const history = div('panel undo-redo-buttons', undo, redo)
+  const dots = button('Toggle dot grid', Grid2X2, () => {
+    const enabled = host.classList.toggle('dotted')
+    dots.ariaPressed = String(enabled)
+    preference('dots', enabled ? 'on' : 'off')
+  })
+  dots.ariaPressed = String(host.classList.contains('dotted'))
+  const theme = button('Toggle dark mode', host.classList.contains('dark') ? Sun : Moon, () => {
+    const dark = host.classList.toggle('dark')
+    theme.replaceChildren(icon(dark ? Sun : Moon))
+    preference('theme', dark ? 'dark' : 'light')
+  })
+  const settings = div(
+    'settings',
+    div('panel', dots, theme),
+    button('Keyboard shortcuts', CircleHelp, () => help(host), 'panel help'),
+  )
+  function viewMode() {
+    editor.viewOnly = !editor.viewOnly
+    editor.activate('selection')
+  }
+  const exit = button('View only', X, viewMode, 'panel exit-mode')
+  exit.append('View only')
+  controls.append(images, dock, zoom, history, settings, exit)
+  let panel: HTMLElement | undefined
+  editor.onZoom = (zoom) => {
+    percent.textContent = Math.round(zoom * 100) + '%'
+    out.disabled = zoom <= 0.1
+    zoomIn.disabled = zoom >= 30
+  }
+  function refresh() {
+    const { tool, viewOnly } = editor
+    host.classList.toggle('view-only', viewOnly)
+    exit.hidden = !viewOnly
+    history.hidden = dock.hidden = viewOnly
+    editor.surface.dataset.tool = viewOnly ? 'hand' : tool
+    const narrow = innerHeight > 520
+    for (const { tool: id, control } of controlsByTool) {
+      control.hidden =
+        narrow &&
+        ((innerWidth < 510 && ['image', 'eraser'].includes(id)) ||
+          (innerWidth < 366 && ['diamond', 'line'].includes(id)))
+      control.ariaPressed = String(tool === id)
+    }
+    more.ariaPressed = String(!controlsByTool.some((c) => c.tool === tool && !c.control.hidden))
+    if (editor.locked) more.append(lock)
+    else lock.remove()
+    undo.disabled = !editor.canUndo
+    redo.disabled = !editor.canRedo
+    panel?.remove()
+    if (
+      !viewOnly &&
+      (editor.selection.size ||
+        ['rectangle', 'ellipse', 'diamond', 'line', 'arrow', 'text', 'freedraw'].includes(tool))
+    ) {
+      panel = properties(editor, addToLibrary)
+      controls.append(panel)
+    }
+  }
+  editor.onChange = refresh
+  editor.onZoom(editor.camera.zoom)
+  refresh()
+  window.addEventListener('resize', refresh, { signal })
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (host.querySelector('dialog[open]') || (e.target as Element).closest('textarea,input')) return
+      const key = e.key.toLowerCase()
+      const mod = e.ctrlKey || e.metaKey
+      if (key === 'escape') {
+        if (popup.escape()) return
+        controls.hidden = false
+        if (editor.viewOnly) viewMode()
+        else editor.activate('selection')
+      } else if (e.altKey && key === 'z') controls.hidden = !controls.hidden
+      else if (e.altKey && key === 'r') viewMode()
+      else if (key === '?') help(host)
+      else if (mod && key === 'f') find()
+      else if (mod && ['+', '=', '-', '0'].includes(key))
+        editor.zoomTo(key === '0' ? 1 : editor.camera.zoom + (key === '-' ? -0.1 : 0.1))
+      else if (e.shiftKey && e.code === 'Digit1') fit()
+      else if (editor.viewOnly || e.altKey) return
+      else if (mod && key === 'a')
+        editor.select(editor.drawing.elements.filter((el) => !el.locked).map((el) => el.id))
+      else if (mod && key === 'd') editor.insert()
+      else if (mod && key === 'g') group(editor, e.shiftKey)
+      else if (mod && (key === 'z' || key === 'y')) editor.history(e.shiftKey || key === 'y')
+      else if (mod) return
+      else if (key === 'delete' || key === 'backspace') editor.remove()
+      else if (key.startsWith('arrow') && editor.selection.size) {
+        const step = e.shiftKey ? 10 : 1
+        editor.updateSelection((el) =>
+          edit(el, {
+            x: el.x + (key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0),
+            y: el.y + (key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0),
+          }),
+        )
+      } else {
+        const tool = shortcuts.get(key)
+        if (!tool) return
+        activate(tool)
+      }
+      e.preventDefault()
+    },
+    { signal },
+  )
+}
