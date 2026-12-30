@@ -16,6 +16,18 @@ import { pathThrough, svg } from './render'
 
 const corners = ['nw', 'ne', 'se', 'sw']
 
+// Work in canvas coordinates so editing a rotated arrow keeps its other points fixed.
+function canvasPoints(el: DrawingElement): Point[] {
+  const pivot = center(bounds([el]))
+  return el.points!.map(([x, y]) => rotate([el.x + x, el.y + y], pivot, el.angle))
+}
+
+function middlePoint(points: Point[]): Point {
+  if (points.length > 2) return points[Math.floor(points.length / 2)]
+  const [[x, y], [u, v]] = points
+  return [(x + u) / 2, (y + v) / 2]
+}
+
 export function drawSelection(layer: SVGGElement, selected: DrawingElement[], zoom: number) {
   const box = bounds(selected)
   const size = 9 / zoom,
@@ -28,23 +40,29 @@ export function drawSelection(layer: SVGGElement, selected: DrawingElement[], zo
   const el = selected[0]
   if (
     selected.length === 1 &&
-    (el.type === 'arrow' || el.type === 'line') &&
-    el.points?.length === 2 &&
-    !el.angle
+    el.points &&
+    ((el.type === 'arrow' && el.points.length >= 2) ||
+      (el.type === 'line' && el.points.length === 2 && !el.angle))
   ) {
-    for (const [index, [px, py]] of el.points.entries()) {
+    const points = canvasPoints(el)
+    function dot([cx, cy]: Point, handle: string) {
+      const middle = handle === 'middle'
       layer.append(
         svg('circle', {
           ...border,
-          cx: el.x + px,
-          cy: el.y + py,
-          r: size * 0.65,
-          fill: 'white',
-          'data-handle': 'point' + index,
+          cx,
+          cy,
+          r: size * (el.type === 'arrow' ? 0.55 : 0.65),
+          fill: middle ? border.stroke : 'white',
+          opacity: middle ? 0.6 : 1,
+          'data-handle': handle,
           cursor: 'move',
         }),
       )
     }
+    if (el.type === 'arrow') dot(middlePoint(points), 'middle')
+    dot(points[0], 'point0')
+    dot(points[points.length - 1], 'point1')
     return
   }
   layer.append(svg('rect', { ...border, x, y, width: w, height: h, fill: 'none', 'pointer-events': 'none' }))
@@ -78,17 +96,26 @@ export function drawSelection(layer: SVGGElement, selected: DrawingElement[], zo
 function transform(box: Box, handle: string, from: Point, to: Point, constrain: boolean) {
   const dx = to[0] - from[0],
     dy = to[1] - from[1]
-  if (handle.startsWith('point')) {
+  if (handle.startsWith('point') || handle === 'middle') {
     return (el: DrawingElement) => {
-      const [x, y] = el.points![1]
-      const start = handle === 'point0'
-      const end: Point = start ? [x - dx, y - dy] : [x + dx, y + dy]
+      const path = canvasPoints(el)
+      const bend = handle === 'middle' && path.length === 2
+      if (bend) path.splice(1, 0, middlePoint(path))
+      const index =
+        handle === 'middle' ? Math.floor(path.length / 2) : handle === 'point0' ? 0 : path.length - 1
+      path[index][0] += dx
+      path[index][1] += dy
+      const [x, y] = path[0]
+      const points: Point[] = path.map(([px, py]) => [px - x, py - y])
+      const { width, height } = pointBounds(points)
       return edit(el, {
-        x: el.x + (start ? dx : 0),
-        y: el.y + (start ? dy : 0),
-        points: [[0, 0], end],
-        width: Math.abs(end[0]),
-        height: Math.abs(end[1]),
+        x,
+        y,
+        points,
+        width,
+        height,
+        angle: 0,
+        roundness: bend ? { type: 2 } : el.roundness,
       })
     }
   }

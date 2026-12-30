@@ -331,6 +331,30 @@ test('frames carry their contents and straight arrows have draggable endpoints',
     ])
 })
 
+test('arrows keep three controls while bending and moving endpoints', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await button(page, 'Arrow').click()
+  await drag(page, 750, 300, 950, 400)
+  const handles = page.locator('[data-handle]')
+  await expect(handles).toHaveCount(3)
+  await drag(page, 850, 350, 850, 450)
+  await expect.poll(async () => (await saved(page)).elements[0]?.points).toEqual([
+    [0, 0],
+    [100, 150],
+    [200, 100],
+  ])
+  await drag(page, 850, 450, 870, 470)
+  await drag(page, 750, 300, 700, 300)
+  await drag(page, 950, 400, 980, 400)
+  await expect(handles).toHaveCount(3)
+  await expect.poll(async () => (await saved(page)).elements[0]?.points).toEqual([
+    [0, 0],
+    [170, 170],
+    [280, 100],
+  ])
+})
+
 test('pinching zooms around the midpoint without committing a partial stroke', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
