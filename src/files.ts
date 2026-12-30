@@ -106,6 +106,27 @@ export async function readBoard(file: File): Promise<Scene> {
   return restoreDrawing(data)
 }
 
+export function pastedDrawing(text: string): Scene | File | null {
+  const source = text.trim()
+  if (source.startsWith('{')) {
+    try {
+      const data = JSON.parse(source)
+      if (data.type && data.type !== 'excalidraw' && data.type !== 'excalidraw/clipboard') return null
+      const scene = restoreDrawing(data)
+      return scene.elements.length ? scene : null
+    } catch {
+      return null
+    }
+  }
+  if (!source.startsWith('<')) return null
+  const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
+  const root = doc.documentElement
+  if (root.localName !== 'svg' || doc.querySelector('parsererror')) return null
+  if (!root.namespaceURI) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  else if (root.namespaceURI !== 'http://www.w3.org/2000/svg') return null
+  return new File([root.outerHTML], 'pasted.svg', { type: 'image/svg+xml' })
+}
+
 export function restoreDrawing(
   data: DrawingContent & { appState?: { viewBackgroundColor?: string } },
 ): Scene {

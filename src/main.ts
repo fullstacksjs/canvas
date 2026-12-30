@@ -27,7 +27,7 @@ import { Boards, Conflict, Session, STORAGE_NAMESPACE, newBoard, type Board, typ
 import { Editor } from './editor'
 import { bounds, center, uniqueId, type LibraryItems } from './model'
 import { picture } from './render'
-import { readBoard, restoreDrawing, exportBoard, type Format } from './files'
+import { pastedDrawing, readBoard, restoreDrawing, exportBoard, type Format } from './files'
 import { toolbar, help } from './toolbar'
 import {
   boardDialog,
@@ -444,20 +444,30 @@ function workspace(board: Board, db: Boards | null, library: LibraryItems) {
   window.addEventListener('cut', copy, { signal })
   window.addEventListener(
     'paste',
-    (e) => {
+    async (e) => {
       if (!canEdit() || !e.clipboardData || editor.viewOnly) return
       const data = e.clipboardData
       const content = data.getData('application/x-canvas')
       const text = data.getData('text/plain')
       const at: [number, number] = [editor.camera.x, editor.camera.y]
+      const drawing = content ? null : pastedDrawing(text)
+      const image = data.files[0]
+      if (!content && !text && !image?.type.startsWith('image/')) return
+      e.preventDefault()
       if (content) {
         try {
           editor.insert(restoreDrawing(JSON.parse(content)), at)
         } catch {
           toast('Could not paste this drawing.')
         }
-      } else if (data.files[0]?.type.startsWith('image/')) void editor.image(data.files[0])
-      else if (text) editor.editText(at, undefined, text)
+      } else if (drawing instanceof File) {
+        const scene = await readBoard(drawing).catch(() => null)
+        if (signal.aborted || editor.viewOnly) return
+        if (scene?.elements.length) editor.insert(scene, at)
+        else await editor.image(drawing, at)
+      } else if (drawing) editor.insert(drawing, at)
+      else if (image?.type.startsWith('image/')) await editor.image(image, at)
+      else editor.editText(at, undefined, text)
     },
     { signal },
   )

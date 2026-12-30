@@ -19,6 +19,8 @@ Press **?** for shortcuts, **V** to select, **P** to draw, or hold **Space** and
 
 Draw an arrow to the edge of a shape to attach it. Draw a frame around objects to move them together. Use **Add to library** in the selection panel to reuse a selection on another board.
 
+Paste Excalidraw JSON or SVG source with **Ctrl/Cmd + V** to add it to the current board. Excalidraw drawings and SVGs with embedded Excalidraw scenes stay editable. Other SVGs appear as a single image.
+
 ## WebMCP
 
 Open Canvas in a WebMCP-capable browser connected to your assistant. Use the same browser profile and address where you draw. With local storage available, Canvas registers five tools automatically. Browsers without WebMCP can still use the editor.
