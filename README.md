@@ -4,11 +4,11 @@ A local-first whiteboard built with vanilla TypeScript. The drawing engine uses 
 
 ## Run locally
 
-Use Node.js 22.12 or newer and npm.
+Use Node.js 22.12 or newer and pnpm 12.31.0.
 
 ```sh
-npm ci
-npm start
+pnpm install --frozen-lockfile
+pnpm start
 ```
 
 Open [Canvas](http://127.0.0.1:4173/) in a normal browser window. The production build caches the app, drawing engine, and fonts on the first visit. Once the service worker finishes installing, the same address works offline. You can install the app from browsers that offer that option.
@@ -31,8 +31,8 @@ The editor reads and writes the common Excalidraw shapes, paths, arrows, text, i
 ## Development
 
 ```sh
-npm run dev
-npm test
+pnpm run dev
+pnpm test
 ```
 
-The development server uses a separate origin and skips the production offline cache. Tests build the app and run Playwright against the production preview. Set `CHROMIUM_PATH` to a browser executable or run `npx playwright install chromium` if Chromium is unavailable.
+The development server uses a separate origin and skips the production offline cache. Tests build the app and run Playwright against the production preview. Set `CHROMIUM_PATH` to a browser executable or run `pnpm exec playwright install chromium` if Chromium is unavailable.
