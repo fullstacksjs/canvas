@@ -232,6 +232,21 @@ test('move, resize, rotate and erase are separate undo steps', async ({ page }) 
   await expect.poll(async () => (await rect()).width).toBe(170)
 })
 
+test('scrolling saves the final camera only after scrolling stops', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  const initial = (await saved(page)).camera
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 1000))
+  for (let i = 0; i < 5; i++) {
+    await page.locator('.surface').dispatchEvent('wheel', { deltaY: 20 })
+    await page.clock.runFor(100)
+  }
+  expect((await saved(page)).camera).toEqual(initial)
+  await page.clock.runFor(200)
+  await expect.poll(async () => (await saved(page)).camera).toEqual({ x: 0, y: 100, zoom: 1 })
+})
+
 test('camera transforms, reverse arrows and marquee selection survive a reload', async ({ page }) => {
   await open(page)
   await blank(page)
