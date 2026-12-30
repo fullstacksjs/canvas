@@ -186,7 +186,8 @@ export class Session {
   update = (scene: Scene) => {
     this.board.scene = scene
     this.markDirty()
-    this.timer ??= window.setTimeout(this.flush, 180)
+    window.clearTimeout(this.timer)
+    this.timer = window.setTimeout(this.flush, 180)
   }
 
   private markDirty() {
@@ -218,11 +219,12 @@ export class Session {
 
   private async commit() {
     try {
-      while (this.dirty && this.db) {
+      // Updates during a write wait for their own debounce unless explicitly flushed.
+      while (this.dirty && this.db && this.timer === undefined) {
         this.dirty = false
         await this.db.save(this.board)
       }
-      this.status('Saved locally')
+      if (!this.dirty) this.status('Saved locally')
       return true
     } catch (error) {
       this.dirty = true
