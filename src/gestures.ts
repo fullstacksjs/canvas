@@ -266,19 +266,33 @@ function selectDrag(
   const selected = editor.selected
   const box = bounds(selected)
   const keepRatio = selected.some((el) => el.type === 'text' || el.type === 'image' || el.angle)
+  // Bound connectors follow the selection, so their original positions are stale.
+  const targets = handle || (!editor.smartGuides && !editor.snap) ? [] : elements
+    .filter((el) =>
+      !editor.selection.has(el.id) &&
+      ![el.startBinding, el.endBinding].some((binding) => binding && editor.selection.has(binding.elementId)),
+    )
+    .map((el) => bounds([el]))
   let moved = false
   return (p, event, done) => {
     if (!moved && Math.hypot(p[0] - start[0], p[1] - start[1]) * editor.camera.zoom < 2) return
     moved = true
-    if (editor.snap && !handle) {
-      const target: Point = [box.x + p[0] - start[0], box.y + p[1] - start[1]]
-      const [x, y] = snapped(editor, target)
-      p = [start[0] + x - box.x, start[1] + y - box.y]
+    const moving = { ...box, x: box.x + p[0] - start[0], y: box.y + p[1] - start[1] }
+    const guides = alignments(moving, targets, editor.camera.zoom)
+    if (editor.snap) {
+      for (const { axis, offset } of guides) {
+        p[axis] += offset
+        if (axis === 0) moving.x += offset
+        else moving.y += offset
+      }
     }
     const resize = transform(box, handle, start, p, event.shiftKey || keepRatio)
     const next = elements.map((el) => (editor.selection.has(el.id) ? resize(el) : el))
     if (!done) {
       editor.preview(followTargets(next, elements))
+      if (editor.smartGuides) {
+        for (const guide of guides) drawGuide(editor, moving, guide)
+      }
       if (selected[0]?.type === 'arrow' && (handle === 'point0' || handle === 'point1')) {
         const arrow = next.find((el) => el.id === selected[0].id)!
         const points = canvasPoints(arrow)
@@ -293,23 +307,67 @@ function selectDrag(
   }
 }
 
-function snapped(editor: Editor, p: Point) {
-  if (!editor.snap) return p
-  const result: Point = [...p]
-  const distance = [7 / editor.camera.zoom, 7 / editor.camera.zoom]
-  for (const el of editor.drawing.elements) {
-    if (editor.selection.has(el.id)) continue
-    const b = bounds([el])
-    for (const point of [[b.x, b.y], center(b), [b.x + b.width, b.y + b.height]]) {
-      for (const i of [0, 1]) {
-        const d = Math.abs(p[i] - point[i])
-        if (d < distance[i]) {
-          distance[i] = d
-          result[i] = point[i]
+type Guide = { axis: 0 | 1; position: number; offset: number; from: number; to: number }
+
+function alignments(moving: Box, targets: Box[], zoom: number) {
+  const guides: Guide[] = []
+  for (const axis of [0, 1] as const) {
+    const origin = axis === 0 ? 'x' : 'y'
+    const size = axis === 0 ? 'width' : 'height'
+    const cross = axis === 0 ? 'y' : 'x'
+    const span = axis === 0 ? 'height' : 'width'
+    const anchors = (box: Box) => [box[origin], box[origin] + box[size] / 2, box[origin] + box[size]]
+    const sources = anchors(moving)
+    let best: Guide | undefined
+    let distance = 7 / zoom
+    for (const target of targets) {
+      for (const position of anchors(target)) {
+        const from = target[cross], to = from + target[span]
+        if (best && position === best.position) {
+          best.from = Math.min(best.from, from)
+          best.to = Math.max(best.to, to)
+          continue
+        }
+        for (const source of sources) {
+          const offset = position - source
+          if (Math.abs(offset) >= distance) continue
+          distance = Math.abs(offset)
+          best = { axis, position, offset, from, to }
         }
       }
     }
+    if (best) guides.push(best)
   }
+  return guides
+}
+
+function drawGuide(editor: Editor, moving: Box, guide: Guide) {
+  const { axis, position, offset } = guide
+  const vertical = axis === 0
+  const start = vertical ? moving.y : moving.x
+  const end = start + (vertical ? moving.height : moving.width)
+  const padding = 8 / editor.camera.zoom
+  const from = Math.min(start, guide.from) - padding
+  const to = Math.max(end, guide.to) + padding
+  editor.overlay.prepend(svg('line', {
+    'data-guide': vertical ? 'vertical' : 'horizontal',
+    x1: vertical ? position : from,
+    y1: vertical ? from : position,
+    x2: vertical ? position : to,
+    y2: vertical ? to : position,
+    stroke: '#e13787',
+    'stroke-dasharray': editor.snap || Math.abs(offset) < 1e-6 ? 'none' : '4 3',
+    'vector-effect': 'non-scaling-stroke',
+    'pointer-events': 'none',
+  }))
+}
+
+function snapped(editor: Editor, p: Point) {
+  if (!editor.snap) return p
+  const targets = editor.drawing.elements.filter((el) => !editor.selection.has(el.id)).map((el) => bounds([el]))
+  const point = { x: p[0], y: p[1], width: 0, height: 0 }
+  const result: Point = [...p]
+  for (const { axis, position } of alignments(point, targets, editor.camera.zoom)) result[axis] = position
   return result
 }
 

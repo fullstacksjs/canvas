@@ -21,6 +21,7 @@ import {
   Moon,
   Sun,
   Grid2X2,
+  AlignCenterHorizontal,
   CircleHelp,
   Magnet,
   Undo2,
@@ -238,14 +239,6 @@ export function toolbar(
             },
             { active: editor.locked },
           ),
-          item(
-            'Snap to objects',
-            Magnet,
-            () => {
-              editor.snap = !editor.snap
-            },
-            { active: editor.snap },
-          ),
         )
       }),
     'tool more',
@@ -284,6 +277,17 @@ export function toolbar(
     preference('dots', enabled ? 'on' : 'off')
   })
   dots.ariaPressed = String(host.classList.contains('dotted'))
+  const guides = button('Toggle smart guides', AlignCenterHorizontal, () => {
+    editor.smartGuides = !editor.smartGuides
+    guides.ariaPressed = String(editor.smartGuides)
+    preference('smartGuides', editor.smartGuides ? 'on' : 'off')
+  })
+  guides.ariaPressed = String(editor.smartGuides)
+  const snap = button('Snap to objects', Magnet, () => {
+    editor.snap = !editor.snap
+    snap.ariaPressed = String(editor.snap)
+  })
+  snap.ariaPressed = String(editor.snap)
   const theme = button('Toggle dark mode', host.classList.contains('dark') ? Sun : Moon, () => {
     const dark = host.classList.toggle('dark')
     theme.replaceChildren(icon(dark ? Sun : Moon))
@@ -291,7 +295,7 @@ export function toolbar(
   })
   const settings = div(
     'settings',
-    div('panel', dots, theme),
+    div('panel', dots, guides, snap, theme),
     button('Keyboard shortcuts', CircleHelp, () => help(host), 'panel help'),
   )
   function viewMode() {
