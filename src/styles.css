@@ -299,7 +299,8 @@ dialog input {
 .choices { display: flex; gap: 3px; }
 .choices button { height: 29px; flex: 1; background: var(--hover); }
 .choices button[aria-pressed=true] { color: var(--selected); background: var(--highlight); }
-.choices i { width: 65%; background: currentColor; border-radius: 2px; }
+.choices i { width: 65%; }
+.choices .stroke-width { background: currentColor; border-radius: 2px; }
 .shortcut { display: flex; justify-content: space-between; margin-block: 10px; font-size: 13px; }
 .shortcut kbd { color: var(--muted); }
 .search-results { display: grid; margin-top: 12px; max-height: 45vh; overflow-y: auto; }

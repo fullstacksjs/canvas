@@ -649,3 +649,14 @@ test('multi-selection aligns edges and centers and distributes unequal shapes in
   await button(page, 'Align right').click()
   await expect.poll(() => positions('x')).toEqual([100, 260, 200])
 })
+
+test('stroke style icons preserve gaps between dashes and dots', async ({ page }) => {
+  await open(page)
+  await button(page, 'Rectangle').click()
+  for (const style of ['solid', 'dashed', 'dotted']) {
+    const sample = button(page, style).locator('i')
+    await expect(sample).toBeVisible()
+    await expect(sample).toHaveCSS('border-top-style', style)
+    if (style !== 'solid') await expect(sample).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  }
+})
