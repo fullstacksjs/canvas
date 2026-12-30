@@ -52,6 +52,46 @@ async function saved(page: Page): Promise<Scene> {
   })
 }
 
+async function pasteText(page: Page, text: string) {
+  await page.evaluate((value) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', value)
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData, cancelable: true }))
+  }, text)
+}
+
+test('pasting drawing source adds editable elements or an SVG image to the current board', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  await stroke(page, 'Rectangle')
+  const json = (await editableFile(page)).toString()
+  const types = async () => (await saved(page)).elements.map((el) => el.type)
+  await pasteText(page, '  ' + json)
+  await expect.poll(types).toEqual(['rectangle', 'rectangle'])
+  const [original, copy] = (await saved(page)).elements
+  expect(copy.id).not.toBe(original.id)
+  await button(page, 'Undo').click()
+  await expect.poll(types).toEqual(['rectangle'])
+
+  await pasteText(page, `<svg xmlns="http://www.w3.org/2000/svg">
+    <!-- payload-start -->${Buffer.from(json).toString('base64')}<!-- payload-end -->
+  </svg>`)
+  await expect.poll(types).toEqual(['rectangle', 'rectangle'])
+  await pasteText(page, '<?xml version="1.0"?><svg width="40" height="20"><rect width="40" height="20"/></svg>')
+  await expect.poll(types).toEqual(['rectangle', 'rectangle', 'image'])
+  const scene = await saved(page)
+  expect(scene.elements[2]).toMatchObject({ width: 40, height: 20 })
+  expect(scene.files[scene.elements[2].fileId!].mimeType).toBe('image/svg+xml')
+})
+
+test('unrecognized or malformed drawing source stays text', async ({ page }) => {
+  await open(page)
+  await blank(page)
+  const texts = ['hello', '{"elements":[{}]}', '<svg><rect></svg>', '<div><svg/></div>']
+  for (const text of texts) await pasteText(page, text)
+  await expect.poll(async () => (await saved(page)).elements.map((el) => el.text)).toEqual(texts)
+})
+
 test('independent boards persist through rename, undo, redo, switching and deletion', async ({ page }) => {
   await open(page)
   await blank(page)
