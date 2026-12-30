@@ -36,7 +36,7 @@ export function drawSelection(layer: SVGGElement, selected: DrawingElement[], zo
     y = box.y - gap
   const w = box.width + gap * 2,
     h = box.height + gap * 2
-  const border = { stroke: '#7961e8', 'stroke-width': 1.4 / zoom }
+  const border = { stroke: 'var(--selection)', 'stroke-width': 1.4 / zoom }
   const el = selected[0]
   if (
     selected.length === 1 &&
@@ -207,7 +207,7 @@ function showBindingArea(editor: Editor, point: Point) {
     ? svg('path', {
         ...attrs,
         d: radialBand(rx, ry, type === 'diamond', radius),
-        fill: '#7961e8',
+        fill: 'var(--selection)',
         'fill-rule': 'evenodd',
       })
     : svg('rect', {
@@ -217,7 +217,7 @@ function showBindingArea(editor: Editor, point: Point) {
         width,
         height,
         rx: Math.min(rx, ry, 1.6 * radius),
-        fill: 'none', stroke: '#7961e8', 'stroke-width': 2 * radius,
+        fill: 'none', stroke: 'var(--selection)', 'stroke-width': 2 * radius,
       })
   editor.overlay.prepend(area)
 }
@@ -243,8 +243,9 @@ function selectDrag(
       editor.overlay.append(
         svg('rect', {
           ...box,
-          fill: '#8462ff20',
-          stroke: '#7961e8',
+          fill: 'var(--selection)',
+          'fill-opacity': 0.13,
+          stroke: 'var(--selection)',
           'vector-effect': 'non-scaling-stroke',
         }),
       )

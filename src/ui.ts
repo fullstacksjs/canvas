@@ -64,15 +64,19 @@ export function checkbox(label: string, checked: boolean, change: (value: boolea
   return node('label', '', input, label)
 }
 
-export function swatches(colors: string[], current: string, label: string, set: (color: string) => void) {
+export function swatches(
+  colors: (string | { name: string; value: string })[],
+  current: string,
+  label: string,
+  set: (color: string) => void,
+) {
   const row = div('swatches')
-  for (const color of colors) {
-    const choice = button(label + ' ' + color, null, () => set(color))
+  for (const swatch of colors) {
+    const { name, value } = typeof swatch === 'string' ? { name: swatch, value: swatch } : swatch
+    const choice = button(label + ' ' + name, null, () => set(value))
     choice.replaceChildren()
-    choice.style.backgroundColor = color
-    choice.ariaPressed = String(color === current)
-    if (color === 'transparent') choice.className = 'transparent'
-    if (color === current) choice.append(icon(Check, 15))
+    choice.style.setProperty('--swatch', value)
+    choice.ariaPressed = String(value === current)
     row.append(choice)
   }
   return row

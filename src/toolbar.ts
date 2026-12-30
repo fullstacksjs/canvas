@@ -45,7 +45,7 @@ import {
 } from 'lucide'
 import { align, alignmentItems, type Alignment } from './alignment'
 import type { Editor } from './editor'
-import { edit, fitCamera, uniqueId, type Tool } from './model'
+import { defaults, edit, fitCamera, uniqueId, type Tool } from './model'
 import { measureText, shapeFill, svg } from './render'
 import { button, dialog, div, fileInput, icon, item, node, Popup, swatches } from './ui'
 
@@ -119,6 +119,19 @@ function group(editor: Editor, remove: boolean) {
   )
 }
 
+const palette = [
+  { name: 'Ink', stroke: defaults.strokeColor, fill: '#e1e4ed' },
+  { name: 'Rose', stroke: '#c63250', fill: '#ffc9c9' },
+  { name: 'Green', stroke: '#087c59', fill: '#b2f2d5' },
+  { name: 'Blue', stroke: '#1966bd', fill: '#b7dcff' },
+  { name: 'Amber', stroke: '#b45309', fill: '#ffec99' },
+  { name: 'Violet', stroke: '#6840cf', fill: '#d9c8ff' },
+]
+
+function matchingFill(stroke: string) {
+  return palette.find((color) => color.stroke === stroke.toLowerCase())?.fill ?? palette[0].fill
+}
+
 function properties(editor: Editor, addToLibrary: () => void) {
   const selected = editor.selected
   const first = selected[0]
@@ -127,44 +140,47 @@ function properties(editor: Editor, addToLibrary: () => void) {
   const type = first?.type ?? editor.tool
   if (type !== 'image') {
     panel.append(
-      'Stroke',
+      'Color',
       swatches(
-        ['#22232a', '#e03131', '#2f9e44', '#1971c2', '#f08c00', '#7950f2'],
-        style.strokeColor,
-        'Set stroke to',
-        (strokeColor) => editor.setStyle({ strokeColor }),
+        palette.map(({ name, stroke }) => ({ name, value: stroke })),
+        style.strokeColor.toLowerCase(),
+        'Set color to',
+        (strokeColor) => editor.setStyle(({ backgroundColor }) => ({
+          strokeColor,
+          backgroundColor: backgroundColor === 'transparent' ? 'transparent' : matchingFill(strokeColor),
+        })),
       ),
     )
     if (['rectangle', 'ellipse', 'diamond', 'line'].includes(type)) {
-      panel.append(
-        'Background',
-        swatches(
-          ['transparent', '#ffc9c9', '#b2f2d5', '#b7dcff', '#ffec99', '#d9c8ff'],
-          style.backgroundColor,
-          'Set fill to',
-          (backgroundColor) => editor.setStyle({ backgroundColor }),
-        ),
-      )
-      if (style.backgroundColor !== 'transparent') {
-        const fills = div('choices fills')
-        for (const [fillStyle, label] of [
-          ['hachure', 'Hachure'],
-          ['cross-hatch', 'Cross-hatch'],
-          ['solid', 'Solid'],
-        ]) {
-          const control = button(label + ' fill', null, () => editor.setStyle({ fillStyle }))
-          const sample = svg('svg', { width: 16, height: 16, 'aria-hidden': 'true' })
-          sample.append(svg('rect', {
-            x: 0.75, y: 0.75, width: 14.5, height: 14.5, rx: 2.5,
-            stroke: 'currentColor', 'stroke-width': 1.5,
-            fill: shapeFill(sample, 'currentColor', fillStyle, 4),
-          }))
-          control.replaceChildren(sample)
-          control.ariaPressed = String(style.fillStyle === fillStyle)
-          fills.append(control)
-        }
-        panel.append('Fill', fills)
+      const fills = div('choices fills')
+      const active = style.backgroundColor === 'transparent' ? 'none' : style.fillStyle
+      for (const [fillStyle, label] of [
+        ['none', 'No fill'],
+        ['hachure', 'Hachure fill'],
+        ['cross-hatch', 'Cross-hatch fill'],
+        ['solid', 'Solid fill'],
+      ]) {
+        const control = button(label, null, () =>
+          editor.setStyle(({ strokeColor, backgroundColor }) =>
+            fillStyle === 'none'
+              ? { backgroundColor: 'transparent' }
+              : {
+                  fillStyle,
+                  backgroundColor: backgroundColor === 'transparent' ? matchingFill(strokeColor) : backgroundColor,
+                },
+          ),
+        )
+        const sample = svg('svg', { width: 16, height: 16, 'aria-hidden': 'true' })
+        sample.append(svg('rect', {
+          x: 0.75, y: 0.75, width: 14.5, height: 14.5, rx: 2.5,
+          stroke: 'currentColor', 'stroke-width': 1.5,
+          fill: fillStyle === 'none' ? 'none' : shapeFill(sample, 'currentColor', fillStyle, 4),
+        }))
+        control.replaceChildren(sample)
+        control.ariaPressed = String(active === fillStyle)
+        fills.append(control)
       }
+      panel.append('Background style', fills)
     }
     const choices = div('choices')
     if (type === 'text') {
@@ -183,7 +199,7 @@ function properties(editor: Editor, addToLibrary: () => void) {
       panel.append('Font size', choices)
     } else {
       for (const width of [1, 2, 4, 8]) {
-        const control = button('Stroke width ' + width, null, () => editor.setStyle({ strokeWidth: width }))
+        const control = button('Stroke width ' + width, null, () => editor.setStyle(() => ({ strokeWidth: width })))
         const line = node('i', 'stroke-width')
         line.style.height = width + 'px'
         control.replaceChildren(line)
@@ -193,7 +209,7 @@ function properties(editor: Editor, addToLibrary: () => void) {
       panel.append('Stroke width', choices)
       const patterns = div('choices')
       for (const strokeStyle of ['solid', 'dashed', 'dotted']) {
-        const control = button(strokeStyle, null, () => editor.setStyle({ strokeStyle }))
+        const control = button(strokeStyle, null, () => editor.setStyle(() => ({ strokeStyle })))
         const line = node('i')
         line.style.borderTop = '2px ' + strokeStyle
         control.replaceChildren(line)
