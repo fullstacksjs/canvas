@@ -146,7 +146,7 @@ export class Editor {
   }
 
   // Reuse unchanged SVG groups, including large inline images, during drags.
-  preview(elements = this.drawing.elements) {
+  preview(elements = this.drawing.elements, selection = this.selection) {
     this.surface.style.backgroundColor = this.drawing.background
     if (elements !== this.displayed) {
       this.displayed = elements
@@ -163,7 +163,7 @@ export class Editor {
       })
       while (children.length > elements.length) this.ink.lastChild!.remove()
     }
-    this.highlight(this.selection.size ? elements.filter((el) => this.selection.has(el.id)) : [])
+    this.highlight(selection.size ? elements.filter((el) => selection.has(el.id)) : [])
   }
 
   private apply(drawing: Drawing, ids: Iterable<string>) {
