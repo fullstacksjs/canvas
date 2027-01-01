@@ -4,6 +4,7 @@ import {
   bounds,
   center,
   contains,
+  copies,
   edit,
   pointBounds,
   rotate,
@@ -267,17 +268,26 @@ function selectDrag(
   const selected = editor.selected
   const box = bounds(selected)
   const keepRatio = selected.some((el) => el.type === 'text' || el.type === 'image' || el.angle)
-  // Bound connectors follow the selection, so their original positions are stale.
-  const targets = handle || (!editor.smartGuides && !editor.snap) ? [] : elements
-    .filter((el) =>
-      !editor.selection.has(el.id) &&
-      ![el.startBinding, el.endBinding].some((binding) => binding && editor.selection.has(binding.elementId)),
-    )
-    .map((el) => bounds([el]))
+  let source = elements
+  let selection = editor.selection
   let moved = false
+  let targets: Box[] | undefined
   return (p, event, done) => {
     if (!moved && Math.hypot(p[0] - start[0], p[1] - start[1]) * editor.camera.zoom < 2) return
     moved = true
+    if (!handle && source === elements && (e.altKey || event.altKey)) {
+      const clones = copies(selected, 0, 0)
+      source = [...elements, ...clones]
+      selection = new Set(clones.map((el) => el.id))
+      targets = undefined
+    }
+    // Bound connectors follow the selection, so their original positions are stale.
+    targets ??= handle || (!editor.smartGuides && !editor.snap) ? [] : elements
+      .filter((el) =>
+        !selection.has(el.id) &&
+        ![el.startBinding, el.endBinding].some((binding) => binding && selection.has(binding.elementId)),
+      )
+      .map((el) => bounds([el]))
     const moving = { ...box, x: box.x + p[0] - start[0], y: box.y + p[1] - start[1] }
     const guides = alignments(moving, targets, editor.camera.zoom)
     if (editor.snap) {
@@ -288,9 +298,9 @@ function selectDrag(
       }
     }
     const resize = transform(box, handle, start, p, event.shiftKey || keepRatio)
-    const next = elements.map((el) => (editor.selection.has(el.id) ? resize(el) : el))
+    const next = source.map((el) => (selection.has(el.id) ? resize(el) : el))
     if (!done) {
-      editor.preview(followTargets(next, elements))
+      editor.preview(followTargets(next, source), selection)
       if (editor.smartGuides) {
         for (const guide of guides) drawGuide(editor, moving, guide)
       }
@@ -302,9 +312,9 @@ function selectDrag(
       return
     }
     const attached = next.map((el) =>
-      editor.selection.has(el.id) ? attach(el, next, editor.camera.zoom, handle) : el,
+      selection.has(el.id) ? attach(el, next, editor.camera.zoom, handle) : el,
     )
-    editor.commit({ elements: attached }, editor.selection)
+    editor.commit({ elements: attached }, selection)
   }
 }
 

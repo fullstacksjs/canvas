@@ -60,6 +60,29 @@ async function pasteText(page: Page, text: string) {
   }, text)
 }
 
+test('Alt-drag moves a selected copy and undoes in one step', async ({ page }) => {
+  await open(page)
+  await stroke(page, 'Rectangle')
+  await button(page, 'Solid fill').click()
+  await page.keyboard.down('Alt')
+  await page.mouse.click(450, 320)
+  await drag(page, 450, 320, 750, 360)
+  await page.keyboard.up('Alt')
+
+  const elements = async () => (await saved(page)).elements
+  await expect.poll(elements).toMatchObject([{ x: -260, y: -140 }, { x: 40, y: -100 }])
+  const [original, copy] = await elements()
+  expect(copy.id).not.toBe(original.id)
+  await page.keyboard.press('Delete')
+  await expect.poll(elements).toEqual([original])
+  await button(page, 'Undo').click()
+  await expect.poll(elements).toEqual([original, copy])
+  await button(page, 'Undo').click()
+  await expect.poll(elements).toEqual([original])
+  await button(page, 'Redo').click()
+  await expect.poll(elements).toEqual([original, copy])
+})
+
 test('pasting drawing source adds editable elements or an SVG image to the current board', async ({ page }) => {
   await open(page)
   await stroke(page, 'Rectangle')
